@@ -96,8 +96,8 @@ export default function Home() {
               Answers you can verify.<br />Data you can trust.
             </h1>
             <p className="mt-5 max-w-lg text-[17px] leading-relaxed text-body">
-              AI DocSense turns contracts, invoices and tenders into cited answers, reviewed data tables and agent-built
-              checklists, with every source one click away.
+              AI DocSense turns business documents into cited answers, reviewed data tables and agent-built
+              checklists, with every source one click away. Works with any PDF or Word file.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/signup" className="btn-primary inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white">
@@ -141,7 +141,9 @@ export default function Home() {
               <div className="text-xs font-semibold uppercase tracking-wider text-clay">Live demos</div>
               <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink">One platform, configured per document type</h2>
             </div>
-            <p className="text-sm text-muted">No sign-up needed to explore.</p>
+            <p className="max-w-sm text-sm text-muted">
+              Three ready-made examples, no sign-up needed. Upload your own documents to ask questions about anything.
+            </p>
           </div>
           <div className="mt-10 grid gap-5 md:grid-cols-3">
             {DEMOS.map((d) => (

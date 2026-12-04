@@ -8,10 +8,10 @@
 ![AI DocSense](docs/images/landing.png)
 
 ## Overview
-**AI DocSense** is a multi-tenant **document AI platform** that turns contracts, invoices and tenders into **answers you can verify** and **data you can trust**.
+**AI DocSense** is a multi-tenant **document AI platform** that turns business documents into **answers you can verify** and **data you can trust**. It works with any PDF or Word file; the live demo ships with three ready-made workspaces (contracts, invoices and tenders) that show every feature end to end.
 
-- **Ask** a question and get an answer where every sentence cites the exact passage and page, or a clear "the documents don't say".
-- **Extract** the fields each document type needs into a table, with a confidence score and source quote for every value, **business-rule checks**, and a **human review queue** with an audit trail.
+- **Ask** a question about any document and get an answer where every sentence cites the exact passage and page, or a clear "the documents don't say".
+- **Extract** the fields each document type needs into a table, with a confidence score and source quote for every value, **business-rule checks**, and a **human review queue** with an audit trail. Fields and rules are configuration, not code.
 - **Run AI agents** that turn a tender into a verified compliance checklist and show every step they took.
 
 It is built the way production AI should be: **data separated per customer by the database itself**, **hard spending caps on every AI call**, **prompt-injection defence**, and **quality measured on an expert-labelled test set**, not claimed.
@@ -132,7 +132,7 @@ More detail: [docs/architecture.md](docs/architecture.md) · 10 architecture dec
 | **Invoices** | 24 synthetic invoices in 3 layouts, with planted problems and exact ground truth | Extraction, checks, review queue, compare, CSV export |
 | **Tenders** | 4 synthetic public-sector tenders; one hides a prompt-injection attack | Checklist agent with step trace, deadlines, injection defence |
 
-Visitors can open a **private copy** of any sample, or upload their own documents into a private workspace that only they can see.
+These are examples, not limits. Visitors can open a **private copy** of any sample, or upload their own PDF or Word documents (policies, reports, manuals, anything) into a private workspace that only they can see and ask questions about them with the same citations.
 
 ---
 
