@@ -142,7 +142,7 @@ export default function Home() {
               <h2 className="mt-2 text-3xl font-semibold tracking-tight text-ink">One platform, configured per document type</h2>
             </div>
             <p className="max-w-sm text-sm text-muted">
-              Three ready-made examples, no sign-up needed. Upload your own documents to ask questions about anything.
+              Three ready-made examples, no sign-up needed. Or create a workspace for any document type and define your own fields.
             </p>
           </div>
           <div className="mt-10 grid gap-5 md:grid-cols-3">

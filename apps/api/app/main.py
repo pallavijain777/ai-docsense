@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.db.session import dispose_engine, platform_session
 from app.ingest.models import warm_up
-from app.routes import admin, session, workspace
+from app.routes import admin, schema, session, workspace
 
 
 @asynccontextmanager
@@ -23,6 +23,7 @@ app = FastAPI(title="AI DocSense API", version="0.1.0", lifespan=lifespan)
 API = "/api/v1"
 app.include_router(session.router, prefix=API)
 app.include_router(workspace.router, prefix=API)
+app.include_router(schema.router, prefix=API)
 app.include_router(admin.router, prefix=API)
 
 

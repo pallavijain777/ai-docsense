@@ -138,6 +138,7 @@ class SandboxIn(BaseModel):
     template: str = "contracts"
     with_samples: bool = False  # copy the sample documents (and their extracted values) into the sandbox
     name: str | None = Field(default=None, max_length=60)  # set = always create a new, named workspace
+    doc_type: str | None = Field(default=None, max_length=60)  # template "custom": what kind of documents
 
 
 MAX_OWNED_WORKSPACES = {"guest": 3, "account": 10}
@@ -145,9 +146,13 @@ MAX_OWNED_WORKSPACES = {"guest": 3, "account": 10}
 
 @router.post("/sandbox")
 async def create_sandbox(body: SandboxIn, user: User = Depends(current_user)):
-    """A private workspace for the visitor's own documents, with the template's field schema."""
+    """A private workspace for the visitor's own documents, with the template's field schema.
+
+    template "custom" starts empty: the owner defines the fields and rules (or has them suggested from a sample
+    document) on the workspace's Fields & rules page.
+    """
     async with platform_session() as db:
-        if not body.name:
+        if not body.name and body.template != "custom":
             existing = (await db.execute(
                 text("SELECT w.slug FROM workspaces w JOIN memberships m ON m.workspace_id = w.id "
                      "WHERE m.user_id = :u AND m.role = 'owner' AND w.settings->>'template' = :t "
@@ -162,6 +167,24 @@ async def create_sandbox(body: SandboxIn, user: User = Depends(current_user)):
         if owned >= limit:
             raise HTTPException(429, f"You can have up to {limit} workspaces"
                                 + (". Create a free account for more." if user.is_demo else ". Delete one to add another."))
+        if body.template == "custom":
+            doc_type = re.sub(r"\s+", " ", body.doc_type or "").strip() or "Documents"
+            name = re.sub(r"\s+", " ", body.name or "").strip() or doc_type
+            slug = f"my-custom-{secrets.token_hex(3)}"
+            settings = {"template": "custom", "sandbox": True, "with_samples": False, "custom_name": name,
+                        "checks": [], "agents": []}
+            ws_id = (await db.execute(
+                text("INSERT INTO workspaces (slug, name, doc_type, description, is_public_demo, settings) "
+                     "VALUES (:s, :n, :d, :desc, false, CAST(:st AS jsonb)) RETURNING id"),
+                {"s": slug, "n": name, "d": doc_type, "st": json.dumps(settings),
+                 "desc": "Your private workspace with your own fields. Only you can see these documents."},
+            )).scalar_one()
+            await db.execute(text("INSERT INTO memberships (user_id, workspace_id, role) VALUES (:u, :w, 'owner')"),
+                             {"u": user.id, "w": ws_id})
+    if body.template == "custom":
+        await audit("sandbox_create", actor_id=user.id, workspace_id=ws_id, details={"template": "custom"})
+        return {"slug": slug, "created": True, "sample_documents": 0}
+    async with platform_session() as db:
         tpl = (await db.execute(
             text("SELECT id, name, doc_type, description, settings FROM workspaces "
                  "WHERE slug = :t AND is_public_demo"), {"t": body.template})).first()

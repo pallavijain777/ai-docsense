@@ -5,14 +5,14 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BarChart3, ClipboardCheck, Columns3, FileText, Gavel, LayoutGrid, ListChecks, Lock, Menu, MessageSquareText,
-  Receipt, Table2, X, FolderOpen,
+  Receipt, Shapes, SlidersHorizontal, Table2, X, FolderOpen,
 } from "lucide-react";
 import Brand from "@/components/Brand";
 import UserMenu from "@/components/UserMenu";
 import ThemeToggle from "@/components/ThemeToggle";
 import { api, ensureSession, type Me, type WorkspaceSummary } from "@/lib/api";
 
-const TEMPLATE_ICON: Record<string, typeof FileText> = { contracts: Gavel, invoices: Receipt, tenders: ListChecks };
+const TEMPLATE_ICON: Record<string, typeof FileText> = { contracts: Gavel, invoices: Receipt, tenders: ListChecks, custom: Shapes };
 
 export type WorkspaceNav = { slug: string; agents: string[] };
 
@@ -52,6 +52,7 @@ export default function AppShell({
         { href: `/w/${active.slug}/review`, label: "Review", icon: ClipboardCheck },
         { href: `/w/${active.slug}/compare`, label: "Compare", icon: Columns3 },
         { href: `/w/${active.slug}/documents`, label: "Documents", icon: FileText },
+        { href: `/w/${active.slug}/fields`, label: "Fields & checks", icon: SlidersHorizontal },
       ]
     : [];
 
@@ -103,7 +104,7 @@ export default function AppShell({
             const Icon = wsIcon(w);
             const on = active?.slug === w.slug;
             return (
-              <Link key={w.slug} href={`/w/${w.slug}/${w.template === "tenders" ? "checklist" : "documents"}`} onClick={() => setMobileOpen(false)}
+              <Link key={w.slug} href={`/w/${w.slug}/${w.template === "tenders" ? "checklist" : w.template === "custom" ? "fields" : "documents"}`} onClick={() => setMobileOpen(false)}
                 className={`flex items-center gap-2.5 truncate rounded-lg px-2.5 py-2 ${on ? "bg-soft font-medium text-ink" : "text-body hover:bg-soft"}`}>
                 <Icon size={16} className="shrink-0" /> <span className="truncate">{w.name}</span>
               </Link>

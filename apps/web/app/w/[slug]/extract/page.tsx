@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import SandboxButtons from "@/components/SandboxButtons";
@@ -52,6 +53,15 @@ export default function ExtractPage() {
   }
 
   if (!data) return <p className="text-muted">{error ?? "Loading…"}</p>;
+  if (data.fields.length === 0) {
+    return (
+      <div className="card max-w-xl p-8 text-center">
+        <p className="font-semibold text-ink">No fields defined yet</p>
+        <p className="mt-1 text-sm text-muted">Tell AI DocSense what to pull out of these documents: add fields yourself, or let Claude suggest them from a sample document.</p>
+        <Link href={`/w/${slug}/fields`} className="btn-primary mt-5 inline-block rounded-lg px-4 py-2 text-sm font-semibold text-white">Set up fields</Link>
+      </div>
+    );
+  }
   const extracted = data.rows.filter((r) => Object.keys(r.values).length > 0);
   const reviewCount = data.rows.reduce(
     (n, r) => n + Object.values(r.values).filter((v) => v.status === "needs_review").length, 0);

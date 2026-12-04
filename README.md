@@ -8,7 +8,7 @@
 ![AI DocSense](docs/images/landing.png)
 
 ## Overview
-**AI DocSense** is a multi-tenant **document AI platform** that turns business documents into **answers you can verify** and **data you can trust**. It works with any PDF or Word file; the live demo ships with three ready-made workspaces (contracts, invoices and tenders) that show every feature end to end.
+**AI DocSense** is a multi-tenant **document AI platform** that turns business documents into **answers you can verify** and **data you can trust**. It works with any PDF or Word file: set up a workspace for any document type with your own fields and checks (or let Claude suggest them from a sample), or start from the three ready-made workspaces (contracts, invoices and tenders) that show every feature end to end.
 
 - **Ask** a question about any document and get an answer where every sentence cites the exact passage and page, or a clear "the documents don't say".
 - **Extract** the fields each document type needs into a table, with a confidence score and source quote for every value, **business-rule checks**, and a **human review queue** with an audit trail. Fields and rules are configuration, not code.
@@ -26,8 +26,9 @@ It is built the way production AI should be: **data separated per customer by th
 |:--|:--|
 | **Ask with citations** | Answers stream as they are written. Every factual sentence cites `[S1]…[Sn]`, which opens the exact page with the passage highlighted. Citations are **verified by the server**, not trusted from the model. |
 | **Honest refusals** | A relevance check refuses before any AI call when nothing matches, and the model answers `NOT_FOUND` when the sources don't support an answer. |
-| **Configurable extraction** | Each workspace defines its own fields (money, dates, enums, text). Every value carries a verbatim quote that the server locates in the document; confidence combines model certainty with whether the quote really exists. |
-| **Business-rule checks** | Rules are configuration, not code: totals add up, dates in order, required fields, duplicates across documents, amounts far above a supplier's usual. |
+| **Any document type** | Create a workspace for leases, CVs, purchase orders, reports or anything else. Define its fields and checks on the **Fields & checks** page, or upload a sample and **Claude suggests the fields** (about $0.0005). No code, no redeploy. |
+| **Configurable extraction** | Each workspace defines its own fields (money, dates, choices, text). Every value carries a verbatim quote that the server locates in the document; confidence combines model certainty with whether the quote really exists. |
+| **Business-rule checks** | Rules are configuration, not code, and editable in the app: totals add up, dates in order, required fields, duplicates across documents, amounts far above a supplier's usual. |
 | **Human review & audit trail** | A queue of uncertain values and failed checks. Approve, correct or reject; every decision is logged (old value, new value, note) and checks re-run immediately. Export to CSV. |
 | **Compare** | The same fields side by side across 2–6 documents, with missing, differing and unusual values flagged. |
 | **Checklist agent** | A LangGraph agent maps a tender's sections, extracts each requirement, **verifies it word-for-word against the document**, and compiles a checklist and deadline timeline. Every step is shown in an agent trace. |
@@ -132,7 +133,7 @@ More detail: [docs/architecture.md](docs/architecture.md) · 10 architecture dec
 | **Invoices** | 24 synthetic invoices in 3 layouts, with planted problems and exact ground truth | Extraction, checks, review queue, compare, CSV export |
 | **Tenders** | 4 synthetic public-sector tenders; one hides a prompt-injection attack | Checklist agent with step trace, deadlines, injection defence |
 
-These are examples, not limits. Visitors can open a **private copy** of any sample, or upload their own PDF or Word documents (policies, reports, manuals, anything) into a private workspace that only they can see and ask questions about them with the same citations.
+These are examples, not limits. Visitors can open a **private copy** of any sample, or create a private workspace for **any other document type**: upload a sample, accept or edit the fields Claude suggests, and Extract, Review, Compare and checks all work on it. Ask works on any uploaded document straight away.
 
 ---
 
@@ -157,7 +158,7 @@ uvicorn app.main:app --port 8000
 cd ../web && pnpm install && pnpm dev   # http://localhost:3000
 ```
 
-**Tests:** `cd apps/api && pytest` — 27 tests covering data separation, the spending guard, citation checking and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access and accounts. All run against a fake model provider, so they cost nothing.
+**Tests:** `cd apps/api && pytest` — 29 tests covering data separation, the spending guard, citation checking and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access, accounts, and custom workspaces (field and check validation, AI suggestions, values kept or cleared correctly when fields change, owner-only editing). All run against a fake model provider, so they cost nothing.
 
 **Evals:** `python -m app.evals build | retrieval | answers --label v1 | extraction --label v1`
 

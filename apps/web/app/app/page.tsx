@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, FolderOpen, Gavel, ListChecks, Lock, Plus, Receipt, Trash2, X } from "lucide-react";
+import { ArrowRight, FolderOpen, Gavel, ListChecks, Lock, Plus, Receipt, Shapes, Trash2, X } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { api, ensureSession, type Me, type WorkspaceSummary } from "@/lib/api";
 
@@ -11,8 +11,10 @@ const TEMPLATES = [
   { key: "contracts", label: "Contracts", icon: Gavel, blurb: "Ask about terms and extract parties, dates, renewals, liability and governing law." },
   { key: "invoices", label: "Invoices", icon: Receipt, blurb: "Extract supplier, totals and dates; checks catch mismatches and duplicates." },
   { key: "tenders", label: "Tenders / RFPs", icon: ListChecks, blurb: "An AI agent builds a verified compliance checklist and deadline timeline." },
+  { key: "custom", label: "Any other document type", icon: Shapes, blurb: "Leases, CVs, purchase orders, reports… Define your own fields and checks, or let Claude suggest them." },
 ];
-const ICON: Record<string, typeof Gavel> = { contracts: Gavel, invoices: Receipt, tenders: ListChecks };
+const ICON: Record<string, typeof Gavel> = { contracts: Gavel, invoices: Receipt, tenders: ListChecks, custom: Shapes };
+const landing = (template: string | null) => (template === "tenders" ? "checklist" : template === "custom" ? "fields" : "documents");
 
 export default function MyWorkspaces() {
   const router = useRouter();
@@ -22,6 +24,7 @@ export default function MyWorkspaces() {
   const [template, setTemplate] = useState("contracts");
   const [name, setName] = useState("");
   const [samples, setSamples] = useState(false);
+  const [docType, setDocType] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,8 +39,11 @@ export default function MyWorkspaces() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.post<{ slug: string }>("/sandbox", { template, name: name || undefined, with_samples: samples });
-      router.push(`/w/${r.slug}/${template === "tenders" ? "checklist" : "documents"}`);
+      const custom = template === "custom";
+      const r = await api.post<{ slug: string }>("/sandbox", {
+        template, name: name || undefined, with_samples: custom ? false : samples, doc_type: custom ? docType || undefined : undefined,
+      });
+      router.push(`/w/${r.slug}/${custom ? "documents" : landing(template)}`);
     } catch (err: any) {
       setError(err.message);
       setBusy(false);
@@ -85,7 +91,7 @@ export default function MyWorkspaces() {
                   </div>
                   <div className="mt-4 font-semibold text-ink">{w.name}</div>
                   <div className="mt-0.5 text-xs text-muted">{w.doc_type} · created {new Date(w.created_at).toLocaleDateString()}</div>
-                  <Link href={`/w/${w.slug}/${w.template === "tenders" ? "checklist" : "documents"}`} className="mt-4 flex items-center gap-1 text-sm font-semibold text-clay hover:underline">
+                  <Link href={`/w/${w.slug}/${landing(w.template)}`} className="mt-4 flex items-center gap-1 text-sm font-semibold text-clay hover:underline">
                     Open <ArrowRight size={14} />
                   </Link>
                 </div>
@@ -132,14 +138,21 @@ export default function MyWorkspaces() {
                 </button>
               ))}
             </div>
+            {template === "custom" && (
+              <label className="mt-4 block">
+                <span className="mb-1.5 block text-sm font-medium text-ink">What kind of documents?</span>
+                <input className="field" value={docType} onChange={(e) => setDocType(e.target.value)} maxLength={60} placeholder="e.g. Commercial leases" required />
+                <span className="mt-1 block text-xs text-muted">Next: upload a sample, then set up fields on the Fields &amp; checks page (Claude can suggest them).</span>
+              </label>
+            )}
             <label className="mt-4 block">
               <span className="mb-1.5 block text-sm font-medium text-ink">Name <span className="font-normal text-muted">(optional)</span></span>
               <input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="e.g. Supplier contracts 2026" />
             </label>
-            <label className="mt-4 flex items-start gap-2 text-sm">
+            {template !== "custom" && <label className="mt-4 flex items-start gap-2 text-sm">
               <input type="checkbox" checked={samples} onChange={(e) => setSamples(e.target.checked)} className="mt-0.5" />
               <span><span className="font-medium text-ink">Start with a copy of the sample documents</span><span className="block text-xs text-muted">Great for trying review, compare and the agent. You can still upload your own.</span></span>
-            </label>
+            </label>}
             {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
             <div className="mt-6 flex justify-end gap-2">
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-4 py-2 text-sm font-medium text-body hover:bg-soft">Cancel</button>

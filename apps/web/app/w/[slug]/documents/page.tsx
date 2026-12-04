@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import SandboxButtons from "@/components/SandboxButtons";
@@ -21,7 +22,7 @@ type Doc = {
 
 export default function DocumentsPage() {
   const { slug } = useParams<{ slug: string }>();
-  const { workspace, refresh } = useWorkspace();
+  const { workspace, fields, refresh } = useWorkspace();
   const [docs, setDocs] = useState<Doc[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -50,6 +51,14 @@ export default function DocumentsPage() {
 
   return (
     <div className="space-y-4">
+      {workspace.can_edit && fields.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-clay/30 bg-clay/5 p-4 text-sm">
+          <span className="text-body">
+            <b className="text-ink">Ask</b> works on uploaded documents straight away. To build a data table, set up the fields to extract.
+          </span>
+          <Link href={`/w/${slug}/fields`} className="font-semibold text-clay hover:underline">Set up fields →</Link>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
         {workspace.can_edit ? (
           <>

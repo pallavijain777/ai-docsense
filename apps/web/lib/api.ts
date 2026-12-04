@@ -50,7 +50,10 @@ async function handle<T>(res: Response): Promise<T> {
     let msg = res.statusText;
     try {
       const body = await res.json();
-      msg = body.detail ?? msg;
+      // FastAPI validation errors arrive as a list of {msg}; everything else as a string
+      msg = Array.isArray(body.detail)
+        ? body.detail.map((d: { msg?: string }) => (d.msg ?? "").replace(/^Value error, /, "")).join("; ")
+        : body.detail ?? msg;
     } catch {}
     throw new ApiError(res.status, msg);
   }
@@ -64,6 +67,12 @@ export const api = {
       method: "POST",
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
+    }).then((r) => handle<T>(r)),
+  put: <T>(path: string, body: unknown) =>
+    fetch(`/api/v1${path}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     }).then((r) => handle<T>(r)),
   upload: <T>(path: string, file: File) => {
     const fd = new FormData();
