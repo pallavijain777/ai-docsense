@@ -1,0 +1,56 @@
+# Architecture
+
+## Request flow: Ask
+
+1. **Session.** One-click demo login creates an anonymous user and a signed httpOnly cookie. The web app proxies `/api` to FastAPI, so the cookie is first-party.
+2. **Access.** `workspace_access` resolves the workspace and the visitor's role. Sample workspaces are read-only, and sandboxes are owner-only.
+3. **Scope.** If the question names a document, search is limited to it ([decision 3](decisions.md)).
+4. **Retrieve.**
+   - The question is embedded locally (bge-small).
+   - Vector search (pgvector HNSW, top 30 child chunks) and full-text search (top 30) run.
+   - The two lists are merged with reciprocal rank fusion (k = 60).
+   - The top 20 are reranked with a local cross-encoder.
+   - Results are grouped into their parent sections (~1,500 tokens), and the top 5 become sources.
+5. **Refusal gate.** If the best rerank score is below the workspace threshold, the answer is "not found" with no AI call.
+6. **Generate.** The gateway checks the spending caps, then streams from Claude Haiku 5.5 (or Azure OpenAI).
+   - Sources are wrapped in `<source>` tags.
+   - The model is told that content inside them is data, not instructions.
+   - The first characters are held back until it is clear the reply isn't `NOT_FOUND`.
+7. **Verify and save.** Citation markers are validated and mapped to page and character ranges. The answer, timings and cost are saved, and an audit event is written. The browser receives `stage`, `token`, `citations` and `done` server-sent events.
+
+## Request flow: Extract
+
+1. Load the workspace's field schema and the document's pages.
+2. One structured-output call (JSON schema enforced) returns, per field: `found`, `value`, `quote`, `page`, `certainty`.
+3. For each value, the server:
+   - normalises it by type,
+   - locates the quote in the document (whitespace and case tolerant),
+   - sets confidence = certainty, +0.08 if the quote is found, ×0.5 if not,
+   - marks it `auto_accepted` at or above the review threshold (0.75), otherwise `needs_review`.
+4. The values are saved, and the run's cost is recorded.
+
+## Ingestion
+
+PDF, DOCX or TXT is processed as follows:
+- **Parse.** Page texts are joined with a fixed separator, so every chunk, citation and value has stable character offsets.
+- **Chunk.** Parents are split at clause and section headings where possible. Children (~250 tokens) overlap slightly.
+- **Embed.** Children are embedded locally (free).
+- **Store.** Everything is stored under the workspace.
+- **Deduplicate.** Files are deduplicated by SHA-256 per workspace.
+
+## Data model (Postgres 16)
+
+| Group | Tables |
+|---|---|
+| Platform (no RLS; API-checked) | `workspaces`, `users`, `memberships`, `ai_calls` (cost ledger, with scope public/admin), `audit_log` |
+| Workspace (RLS) | `field_definitions`, `documents`, `document_pages`, `chunks` (tsvector + vector(384)), `answers`, `extraction_runs`, `extracted_values`, `reviews`, `eval_sets`, `eval_items`, `eval_runs`, `eval_results` |
+
+## Hosting plan (not yet deployed)
+
+| Part | Service |
+|---|---|
+| Web | Azure Static Web Apps (free) or Container Apps |
+| API | Azure Container Apps, consumption plan (scale to zero; local models loaded at start-up) |
+| Database | Neon Postgres free tier (pgvector supported) |
+| Container images | GitHub Container Registry |
+| Domain | `docsense.pallavijain.com` |

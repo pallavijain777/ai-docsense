@@ -1,0 +1,24 @@
+name: docsense
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: docsense
+      POSTGRES_USER: docsense_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:-docsense_owner_dev}
+      APP_DB_USER: docsense_app
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:-docsense_app_dev}
+    ports:
+      - "5544:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docsense_owner -d docsense"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

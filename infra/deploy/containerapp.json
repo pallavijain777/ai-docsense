@@ -1,0 +1,102 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "AI DocSense on Azure Container Apps: Consumption environment without stored logs, one app with web + api containers, scale 0..1."
+  },
+  "parameters": {
+    "location": { "type": "string", "defaultValue": "eastus2" },
+    "envName": { "type": "string", "defaultValue": "cae-docsense" },
+    "appName": { "type": "string", "defaultValue": "docsense" },
+    "webImage": { "type": "string" },
+    "apiImage": { "type": "string" },
+    "databaseUrl": { "type": "securestring" },
+    "sessionSecret": { "type": "securestring" },
+    "anthropicApiKey": { "type": "securestring", "defaultValue": "" }
+  },
+  "variables": {
+    "hasKey": "[not(empty(parameters('anthropicApiKey')))]",
+    "baseSecrets": [
+      { "name": "database-url", "value": "[parameters('databaseUrl')]" },
+      { "name": "session-secret", "value": "[parameters('sessionSecret')]" }
+    ],
+    "keySecret": [ { "name": "anthropic-api-key", "value": "[parameters('anthropicApiKey')]" } ],
+    "baseEnv": [
+      { "name": "DATABASE_URL", "secretRef": "database-url" },
+      { "name": "SESSION_SECRET", "secretRef": "session-secret" },
+      { "name": "COOKIE_SECURE", "value": "true" },
+      { "name": "DEFAULT_PROVIDER", "value": "anthropic" }
+    ],
+    "keyEnv": [ { "name": "ANTHROPIC_API_KEY", "secretRef": "anthropic-api-key" } ]
+  },
+  "resources": [
+    {
+      "type": "Microsoft.App/managedEnvironments",
+      "apiVersion": "2024-03-01",
+      "name": "[parameters('envName')]",
+      "location": "[parameters('location')]",
+      "tags": { "app": "docsense" },
+      "properties": {
+        "zoneRedundant": false
+      }
+    },
+    {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2024-03-01",
+      "name": "[parameters('appName')]",
+      "location": "[parameters('location')]",
+      "tags": { "app": "docsense" },
+      "dependsOn": [ "[resourceId('Microsoft.App/managedEnvironments', parameters('envName'))]" ],
+      "properties": {
+        "managedEnvironmentId": "[resourceId('Microsoft.App/managedEnvironments', parameters('envName'))]",
+        "configuration": {
+          "activeRevisionsMode": "Single",
+          "ingress": {
+            "external": true,
+            "targetPort": 3000,
+            "transport": "auto",
+            "allowInsecure": false
+          },
+          "secrets": "[if(variables('hasKey'), concat(variables('baseSecrets'), variables('keySecret')), variables('baseSecrets'))]"
+        },
+        "template": {
+          "containers": [
+            {
+              "name": "web",
+              "image": "[parameters('webImage')]",
+              "resources": { "cpu": "[json('0.25')]", "memory": "0.5Gi" },
+              "probes": [
+                {
+                  "type": "Readiness",
+                  "httpGet": { "path": "/api/v1/health", "port": 3000 },
+                  "initialDelaySeconds": 3,
+                  "periodSeconds": 5,
+                  "failureThreshold": 10
+                }
+              ]
+            },
+            {
+              "name": "api",
+              "image": "[parameters('apiImage')]",
+              "resources": { "cpu": "[json('0.5')]", "memory": "1Gi" },
+              "env": "[if(variables('hasKey'), concat(variables('baseEnv'), variables('keyEnv')), variables('baseEnv'))]"
+            }
+          ],
+          "scale": {
+            "minReplicas": 0,
+            "maxReplicas": 1,
+            "rules": [
+              { "name": "http", "http": { "metadata": { "concurrentRequests": "30" } } }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "url": {
+      "type": "string",
+      "value": "[concat('https://', reference(resourceId('Microsoft.App/containerApps', parameters('appName')), '2024-03-01').configuration.ingress.fqdn)]"
+    }
+  }
+}

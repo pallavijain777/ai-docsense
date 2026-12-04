@@ -1,0 +1,16 @@
+# Only what the two Dockerfiles copy; never secrets or local data.
+**
+!apps/api/pyproject.toml
+!apps/api/alembic.ini
+!apps/api/alembic/**
+!apps/api/app/**
+!apps/web/**
+!.cache/fastembed/**
+
+**/__pycache__
+**/*.pyc
+apps/web/node_modules
+apps/web/.next
+**/.env
+**/.env.*
+.cache/fastembed/.locks

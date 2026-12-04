@@ -1,0 +1,36 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+.next/
+out/
+
+# local tools (e.g. the ant CLI binary)
+tools/
+
+# data (downloaded datasets and uploads stay local)
+data/raw/
+data/uploads/
+.cache/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# private planning notes (kept local)
+BRIEF.md
+.env.deploy
+
+*.tsbuildinfo
