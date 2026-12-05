@@ -45,12 +45,14 @@ PDF, DOCX or TXT is processed as follows:
 | Platform (no RLS; API-checked) | `workspaces`, `users`, `memberships`, `ai_calls` (cost ledger, with scope public/admin), `audit_log` |
 | Workspace (RLS) | `field_definitions`, `documents`, `document_pages`, `chunks` (tsvector + vector(384)), `answers`, `extraction_runs`, `extracted_values`, `reviews`, `eval_sets`, `eval_items`, `eval_runs`, `eval_results` |
 
-## Hosting plan (not yet deployed)
+## Hosting (live)
 
 | Part | Service |
 |---|---|
-| Web | Azure Static Web Apps (free) or Container Apps |
-| API | Azure Container Apps, consumption plan (scale to zero; local models loaded at start-up) |
-| Database | Neon Postgres free tier (pgvector supported) |
-| Container images | GitHub Container Registry |
-| Domain | `docsense.pallavijain.com` |
+| Web + API | Azure Container Apps, consumption plan: one app, the API runs as a sidecar; scales to zero, local models load at start-up |
+| Database | Neon serverless Postgres with pgvector |
+| Container images | GitHub Container Registry, one tag per release |
+| Deployment | ARM template plus `infra/deploy/azure_deploy.ps1` |
+| Cost guard | Spending caps in the model gateway, plus an Azure budget alert |
+
+Diagram: [images/architecture.png](images/architecture.png) (source: [architecture/ai-docsense-architecture.html](architecture/ai-docsense-architecture.html)).

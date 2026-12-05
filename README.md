@@ -76,26 +76,9 @@ On the synthetic invoices, the business-rule checks catch **all 6 planted proble
 
 ## 🏗️ System Architecture
 
-```mermaid
-flowchart LR
-  U[Browser · Next.js] -->|/api proxy, session cookie| A[FastAPI]
-  A --> S[Scope: which document?]
-  S --> V[pgvector HNSW]
-  S --> F[Postgres full-text]
-  V --> R[RRF fusion → local cross-encoder rerank]
-  F --> R
-  R --> G[Model gateway<br/>budget check → Claude / Azure OpenAI → cost ledger]
-  G -->|SSE stream| U
-  A --> X[Extraction: schema → JSON → quote located → confidence → checks → review]
-  X --> G
-  A --> AG[LangGraph checklist agent<br/>map → extract → verify → compile]
-  AG --> G
-  subgraph Postgres [Postgres 16 · row-level security per workspace]
-    V
-    F
-    L[(ai_calls · audit_log · answers · extracted_values · agent_runs · eval_*)]
-  end
-```
+![AI DocSense architecture](docs/images/architecture.png)
+
+<sub>Diagram source: [docs/architecture/ai-docsense-architecture.html](docs/architecture/ai-docsense-architecture.html)</sub>
 
 **Ask flow**
 1. Scope the question to the document(s) it names

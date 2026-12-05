@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI DocSense Architecture</title>
+<style>
+/* Layout: documents on the left, people on the right; documents move left-to-right
+   through 1 Ingest → 2 Store → 3 Understand → 4 Serve. Navy/blue house style. */
+:root {
+  --page: #f5f8fc;
+  --card: #ffffff;
+  --ink: #10264a;
+  --muted: #5b6878;
+  --line: #cfd8e3;
+  --blue: #1f63c6;
+  --blue-soft: #e8f0fb;
+  --zone: #f3f7fd;
+  --zone-line: #a9c3e6;
+  --green: #0f7a5c;
+  --green-soft: #e8f6f0;
+  --amber: #c2620a;
+  --amber-soft: #fdf1e3;
+  --font: "Segoe UI", "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font-family: var(--font); line-height: 1.5; }
+.page { max-width: 1560px; margin: 0 auto; padding: 32px 24px 40px; display: grid; gap: 18px; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 3px solid var(--ink); }
+.eyebrow { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .14em; color: var(--blue); }
+h1 { margin: 0; font-size: clamp(28px, 3.4vw, 40px); font-weight: 800; letter-spacing: -.01em; line-height: 1.1; }
+.sub { margin: 6px 0 0; color: var(--muted); font-size: 17px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.tags li { background: var(--blue-soft); color: var(--ink); font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
+.tags li.cert { background: var(--green-soft); color: var(--green); border: 1px solid var(--green); }
+.wrap { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; }
+.explain { display: grid; gap: 14px; }
+.explain p { margin: 0; font-size: 16px; line-height: 1.65; color: var(--ink); }
+.explain .lead { font-size: 21px; font-weight: 700; line-height: 1.3; color: var(--blue); text-wrap: balance; }
+.wrap svg { display: block; width: 100%; min-width: 1100px; height: auto; }
+
+svg text { fill: var(--ink); font-family: var(--font); }
+svg .zone { fill: var(--zone); stroke: var(--zone-line); stroke-width: 1.5; }
+svg .zone-tab { fill: var(--card); }
+svg .zone-lbl { fill: var(--blue); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+svg .col { fill: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+svg .col-blue { fill: var(--blue); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+svg .col-green { fill: var(--green); font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+svg .card { fill: var(--card); stroke: var(--line); stroke-width: 1.25; }
+svg .navy { fill: var(--ink); }
+svg .engine { fill: var(--green-soft); stroke: var(--green); stroke-width: 2; }
+svg .step { fill: var(--card); stroke: #b9dccd; stroke-width: 1; }
+svg .ai { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .badge { fill: var(--blue-soft); }
+svg .badge-navy { fill: #23406e; }
+svg .badge-green { fill: var(--green); }
+svg .badge-amber { fill: var(--card); }
+svg .ic { color: var(--blue); }
+svg .ic-white { color: #ffffff; }
+svg .ic-amber { color: var(--amber); }
+svg .t-h { font-size: 15px; font-weight: 700; }
+svg .t-h-lg { font-size: 16px; font-weight: 700; }
+svg .t-sub { fill: var(--muted); font-size: 12.5px; }
+svg .t-white { fill: #ffffff; font-size: 17px; font-weight: 700; }
+svg .t-white-sub { fill: #c9d6ea; font-size: 12.5px; }
+svg .t-engine { fill: var(--green); font-size: 19px; font-weight: 700; }
+svg .t-step { font-size: 13.5px; font-weight: 700; }
+svg .t-step-sub { fill: var(--muted); font-size: 11.5px; }
+svg .t-lib { fill: #ffffff; font-size: 14px; font-weight: 700; }
+svg .t-lib-sub { fill: #d6efe5; font-size: 11.5px; }
+svg .tree { fill: none; stroke: var(--green); stroke-width: 1.75; }
+svg .t-amber { fill: var(--amber); font-size: 15px; font-weight: 700; }
+svg .t-tech { fill: var(--blue); font-size: 12px; font-weight: 600; }
+svg .t-plat { fill: #ffffff; font-size: 13px; font-weight: 700; letter-spacing: .14em; }
+svg .flow { fill: none; stroke: var(--blue); stroke-width: 2; }
+svg .flow-green { fill: none; stroke: var(--green); stroke-width: 2.25; }
+svg .flow-ai { fill: none; stroke: var(--amber); stroke-width: 1.75; stroke-dasharray: 5 4; }
+svg .head { fill: var(--blue); }
+svg .head-green { fill: var(--green); }
+svg .head-ai { fill: var(--amber); }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="top">
+    <div>
+      <p class="eyebrow">AI DOCSENSE</p>
+      <h1>AI DocSense Architecture</h1>
+      <p class="sub">From business documents to cited answers and checked data, on Microsoft Azure</p>
+    </div>
+    <ul class="tags">
+      <li class="cert"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Every citation verified by the server</li>
+      <li>Row-level security per workspace</li>
+      <li>Spending caps on every AI call</li>
+    </ul>
+  </div>
+
+  <div class="wrap">
+    <svg viewBox="0 28 1540 692" role="img" aria-label="Documents on the left go through ingestion and into Postgres with pgvector; the document AI engine answers questions with citations, extracts and checks fields, and runs a checklist agent, using Claude through a model gateway; the DocSense API serves the Next.js web app and review queue used by people on the right. Platform services run underneath.">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="ah-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head-green" d="M0 0 L10 5 L0 10 z"/></marker>
+        <marker id="ah-ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head-ai" d="M0 0 L10 5 L0 10 z"/></marker>
+
+        <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-5.5 6.5-5.5s6.5 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.8"/><path d="M17 14.5c2.8 0 4.5 1.6 4.5 4.5"/></g></symbol>
+        <symbol id="i-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/></g></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h3M14 15.5h3"/></g></symbol>
+        <symbol id="i-badge" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></g></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/></g></symbol>
+        <symbol id="i-bulb" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17h6M10 20.5h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></g></symbol>
+        <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-db" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13M4.5 10c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8M4.5 14.3c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8"/></g></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></g></symbol>
+        <symbol id="i-dots" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7.7 7.2l3 9M16.3 7.2l-3 9M8 6h8"/></g></symbol>
+        <symbol id="i-scan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/></g></symbol>
+        <symbol id="i-doc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></g></symbol>
+        <symbol id="i-receipt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></g></symbol>
+        <symbol id="i-clip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></g></symbol>
+        <symbol id="i-shapes" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><circle cx="7.5" cy="7.5" r="4"/><rect x="13" y="13" width="8" height="8" rx="1"/><path d="M17 3l4 7h-8z"/></g></symbol>
+        <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 19h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 10a4.5 4.5 0 0 0 1 9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+        <symbol id="i-coin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M14.5 9c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.1 0-2-.5-2.5-1.5M12 6v1.5M12 16.5V18"/></g></symbol>
+        <symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+        <symbol id="i-branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3-12 6.6"/></g></symbol>
+      </defs>
+
+      <!-- Column headings outside the platform -->
+      <text class="col" x="20" y="88">DOCUMENTS</text>
+      <text class="col" x="1360" y="88">USERS</text>
+
+      <!-- ===== Platform zone ===== -->
+      <rect class="zone" x="264" y="50" width="866" height="540" rx="14"/>
+      <rect class="zone-tab" x="280" y="40" width="214" height="22" rx="4"/>
+      <text class="zone-lbl" x="292" y="56">AI DOCSENSE PLATFORM</text>
+      <text class="col-blue" x="284" y="88">1 · INGEST</text>
+      <text class="col-blue" x="476" y="88">2 · STORE</text>
+      <text class="col-green" x="660" y="88">3 · UNDERSTAND</text>
+      <text class="col-blue" x="954" y="88">4 · SERVE</text>
+
+      <!-- ===== Documents ===== -->
+      <rect class="card" x="20" y="116" width="220" height="78" rx="10"/>
+      <circle class="badge" cx="48" cy="155" r="18"/><use href="#i-doc" class="ic" x="36" y="143" width="24" height="24"/>
+      <text class="t-h" x="76" y="150">Contracts</text>
+      <text class="t-sub" x="76" y="170">CUAD v1 · public dataset</text>
+
+      <rect class="card" x="20" y="210" width="220" height="78" rx="10"/>
+      <circle class="badge" cx="48" cy="249" r="18"/><use href="#i-receipt" class="ic" x="36" y="237" width="24" height="24"/>
+      <text class="t-h" x="76" y="244">Invoices</text>
+      <text class="t-sub" x="76" y="264">synthetic · problems planted</text>
+
+      <rect class="card" x="20" y="304" width="220" height="78" rx="10"/>
+      <circle class="badge" cx="48" cy="343" r="18"/><use href="#i-clip" class="ic" x="36" y="331" width="24" height="24"/>
+      <text class="t-h" x="76" y="338">Tenders</text>
+      <text class="t-sub" x="76" y="358">synthetic · planted attack</text>
+
+      <rect class="card" x="20" y="398" width="220" height="78" rx="10"/>
+      <circle class="badge" cx="48" cy="437" r="18"/><use href="#i-shapes" class="ic" x="36" y="425" width="24" height="24"/>
+      <text class="t-h" x="76" y="432">Any other type</text>
+      <text class="t-sub" x="76" y="452">leases · CVs · reports · yours</text>
+
+      <!-- Documents → Ingest: all four feed one pipeline -->
+      <path class="flow" d="M242 155H258M242 249H258M242 343H258M242 437H258M258 155V437"/>
+      <line class="flow" x1="258" y1="155" x2="282" y2="155" marker-end="url(#ah)"/>
+
+      <!-- ===== 1 Ingest ===== -->
+      <rect class="card" x="284" y="116" width="158" height="78" rx="10"/>
+      <circle class="badge" cx="310" cy="155" r="16"/><use href="#i-scan" class="ic" x="299" y="144" width="22" height="22"/>
+      <text class="t-h" x="334" y="146">Parse &amp; chunk</text>
+      <text class="t-sub" x="334" y="165">PDF · Word · text</text>
+      <text class="t-sub" x="334" y="181">stable offsets</text>
+
+      <line class="flow" x1="363" y1="196" x2="363" y2="208" marker-end="url(#ah)"/>
+
+      <rect class="card" x="284" y="210" width="158" height="150" rx="10"/>
+      <circle class="badge" cx="363" cy="256" r="22"/><use href="#i-shield" class="ic" x="349" y="242" width="28" height="28"/>
+      <text class="t-h" x="363" y="302" text-anchor="middle">Injection scan</text>
+      <text class="t-sub" x="363" y="322" text-anchor="middle">flagged on upload,</text>
+      <text class="t-sub" x="363" y="339" text-anchor="middle">redacted before AI</text>
+
+      <line class="flow" x1="363" y1="362" x2="363" y2="374" marker-end="url(#ah)"/>
+
+      <rect class="card" x="284" y="376" width="158" height="100" rx="10"/>
+      <circle class="badge" cx="363" cy="404" r="15"/><use href="#i-dots" class="ic" x="353" y="394" width="20" height="20"/>
+      <text class="t-h" x="363" y="440" text-anchor="middle">Local embeddings</text>
+      <text class="t-sub" x="363" y="459" text-anchor="middle">bge-small · ONNX · free</text>
+
+      <!-- Ingest → Store -->
+      <line class="flow" x1="444" y1="155" x2="474" y2="155" marker-end="url(#ah)"/>
+      <line class="flow" x1="444" y1="437" x2="474" y2="437" marker-end="url(#ah)"/>
+
+      <!-- ===== 2 Store ===== -->
+      <rect class="card" x="476" y="116" width="150" height="180" rx="10"/>
+      <use href="#i-db" class="ic" x="525" y="132" width="52" height="52"/>
+      <text class="t-h" x="551" y="214" text-anchor="middle">PostgreSQL 16</text>
+      <text class="t-h" x="551" y="233" text-anchor="middle">+ pgvector</text>
+      <text class="t-tech" x="551" y="258" text-anchor="middle">Neon · serverless</text>
+      <text class="t-sub" x="551" y="278" text-anchor="middle">RLS per workspace</text>
+
+      <rect class="card" x="476" y="316" width="150" height="160" rx="10"/>
+      <use href="#i-search" class="ic" x="531" y="340" width="40" height="40"/>
+      <text class="t-h" x="551" y="412" text-anchor="middle">Search index</text>
+      <text class="t-sub" x="551" y="432" text-anchor="middle">HNSW vectors</text>
+      <text class="t-sub" x="551" y="449" text-anchor="middle">+ full-text</text>
+
+      <!-- Store → engine -->
+      <line class="flow" x1="628" y1="206" x2="658" y2="206" marker-end="url(#ah)"/>
+      <line class="flow" x1="628" y1="396" x2="658" y2="396" marker-end="url(#ah)"/>
+
+      <!-- Store and API, over the top -->
+      <polyline class="flow" points="551,114 551,100 1029,100 1029,114" marker-start="url(#ah)" marker-end="url(#ah)"/>
+
+      <!-- ===== 3 Understand: document AI engine ===== -->
+      <rect class="engine" x="660" y="116" width="260" height="360" rx="12"/>
+      <circle class="badge-green" cx="692" cy="150" r="20"/><use href="#i-bulb" class="ic-white" x="680" y="138" width="24" height="24"/>
+      <text class="t-engine" x="722" y="150">Document AI engine</text>
+      <text class="t-sub" x="722" y="168">documents into answers &amp; data</text>
+
+      <rect class="badge-green" x="674" y="184" width="232" height="68" rx="8"/>
+      <text class="t-lib" x="690" y="207">Workspace fields &amp; checks</text>
+      <text class="t-lib-sub" x="690" y="225">set in the app, or suggested</text>
+      <text class="t-lib-sub" x="690" y="240">by Claude from a sample</text>
+
+      <path class="tree" d="M681 252V428M681 296H692M681 362H692M681 428H692"/>
+
+      <rect class="step" x="694" y="268" width="212" height="56" rx="8"/>
+      <text class="t-step" x="708" y="291">Ask with citations</text>
+      <text class="t-step-sub" x="708" y="309">hybrid search · rerank · [S#] verified</text>
+
+      <rect class="step" x="694" y="334" width="212" height="56" rx="8"/>
+      <text class="t-step" x="708" y="357">Extract &amp; check</text>
+      <text class="t-step-sub" x="708" y="375">quote located · confidence · rules</text>
+
+      <rect class="step" x="694" y="400" width="212" height="56" rx="8"/>
+      <text class="t-step" x="708" y="423">Checklist agent</text>
+      <text class="t-step-sub" x="708" y="441">LangGraph · verified word for word</text>
+
+      <!-- Engine → API -->
+      <line class="flow-green" x1="922" y1="296" x2="952" y2="296" marker-end="url(#ah-g)"/>
+
+      <!-- AI models -->
+      <rect class="ai" x="660" y="510" width="260" height="62" rx="10"/>
+      <circle class="badge-amber" cx="686" cy="541" r="16"/><use href="#i-spark" class="ic-amber" x="675" y="530" width="22" height="22"/>
+      <text class="t-amber" x="710" y="537">Claude via model gateway</text>
+      <text class="t-sub" x="710" y="556">Haiku 5.5 fast · Sonnet 5.5 strong</text>
+      <line class="flow-ai" x1="790" y1="478" x2="790" y2="508" marker-start="url(#ah-ai)" marker-end="url(#ah-ai)"/>
+
+      <!-- Azure OpenAI (optional provider) -->
+      <line class="flow-ai" x1="922" y1="541" x2="1168" y2="541" marker-end="url(#ah-ai)"/>
+      <rect class="ai" x="1170" y="510" width="160" height="62" rx="10"/>
+      <circle class="badge-amber" cx="1196" cy="541" r="16"/><use href="#i-spark" class="ic-amber" x="1185" y="530" width="22" height="22"/>
+      <text class="t-amber" x="1220" y="537">Azure OpenAI</text>
+      <text class="t-sub" x="1220" y="556">optional provider</text>
+
+      <!-- ===== 4 Serve: DocSense API ===== -->
+      <rect class="navy" x="954" y="116" width="150" height="360" rx="10"/>
+      <circle class="badge-navy" cx="1029" cy="166" r="28"/><use href="#i-badge" class="ic-white" x="1014" y="151" width="30" height="30"/>
+      <text class="t-white" x="1029" y="226" text-anchor="middle">DocSense API</text>
+      <text class="t-white-sub" x="1029" y="246" text-anchor="middle">FastAPI</text>
+      <text class="t-white-sub" x="1029" y="287" text-anchor="middle">Signed session</text>
+      <text class="t-white-sub" x="1029" y="322" text-anchor="middle">Tenant isolation</text>
+      <text class="t-white-sub" x="1029" y="357" text-anchor="middle">Group access</text>
+      <text class="t-white-sub" x="1029" y="392" text-anchor="middle">Spending caps</text>
+      <text class="t-white-sub" x="1029" y="427" text-anchor="middle">Audit trail</text>
+
+      <!-- API → deliver -->
+      <line class="flow" x1="1106" y1="206" x2="1168" y2="206" marker-start="url(#ah)" marker-end="url(#ah)"/>
+      <line class="flow" x1="1106" y1="437" x2="1168" y2="437" marker-start="url(#ah)" marker-end="url(#ah)"/>
+
+      <!-- ===== Deliver ===== -->
+      <rect class="card" x="1170" y="116" width="160" height="180" rx="10"/>
+      <circle class="badge" cx="1250" cy="166" r="30"/><use href="#i-monitor" class="ic" x="1234" y="150" width="32" height="32"/>
+      <text class="t-h-lg" x="1250" y="220" text-anchor="middle">Web app</text>
+      <text class="t-sub" x="1250" y="240" text-anchor="middle">Ask · Extract · Agents</text>
+      <text class="t-tech" x="1250" y="266" text-anchor="middle">Next.js 15 · React 19</text>
+      <text class="t-tech" x="1250" y="283" text-anchor="middle">Answers stream live</text>
+
+      <rect class="card" x="1170" y="398" width="160" height="78" rx="10"/>
+      <circle class="badge" cx="1196" cy="437" r="16"/><use href="#i-check" class="ic" x="1185" y="426" width="22" height="22"/>
+      <text class="t-h" x="1220" y="432">Review queue</text>
+      <text class="t-sub" x="1220" y="452">approve · correct</text>
+
+      <line class="flow" x1="1332" y1="206" x2="1358" y2="206" marker-start="url(#ah)" marker-end="url(#ah)"/>
+      <polyline class="flow" points="1332,437 1440,437 1440,298" marker-end="url(#ah)"/>
+
+      <!-- ===== Users ===== -->
+      <rect class="card" x="1360" y="116" width="160" height="180" rx="10"/>
+      <circle class="badge" cx="1440" cy="166" r="30"/><use href="#i-users" class="ic" x="1424" y="150" width="32" height="32"/>
+      <text class="t-h-lg" x="1440" y="226" text-anchor="middle">Users</text>
+      <text class="t-sub" x="1440" y="248" text-anchor="middle">Guest or free account</text>
+      <text class="t-sub" x="1440" y="266" text-anchor="middle">Argon2id passwords</text>
+
+      <!-- ===== Platform services ===== -->
+      <rect class="navy" x="20" y="620" width="180" height="80" rx="10"/>
+      <text class="t-plat" x="110" y="655" text-anchor="middle">PLATFORM</text>
+      <text class="t-plat" x="110" y="675" text-anchor="middle">SERVICES</text>
+
+      <rect class="card" x="216" y="620" width="248" height="80" rx="10"/>
+      <circle class="badge" cx="246" cy="660" r="18"/><use href="#i-cloud" class="ic" x="234" y="648" width="24" height="24"/>
+      <text class="t-h" x="274" y="655">Azure Container Apps</text>
+      <text class="t-sub" x="274" y="675">web + API · scale to zero</text>
+
+      <rect class="card" x="480" y="620" width="248" height="80" rx="10"/>
+      <circle class="badge" cx="510" cy="660" r="18"/><use href="#i-db" class="ic" x="498" y="648" width="24" height="24"/>
+      <text class="t-h" x="538" y="655">Neon Postgres</text>
+      <text class="t-sub" x="538" y="675">serverless · pgvector</text>
+
+      <rect class="card" x="744" y="620" width="248" height="80" rx="10"/>
+      <circle class="badge" cx="774" cy="660" r="18"/><use href="#i-coin" class="ic" x="762" y="648" width="24" height="24"/>
+      <text class="t-h" x="802" y="655">Cost controls</text>
+      <text class="t-sub" x="802" y="675">cost ledger · budget alerts</text>
+
+      <rect class="card" x="1008" y="620" width="248" height="80" rx="10"/>
+      <circle class="badge" cx="1038" cy="660" r="18"/><use href="#i-bars" class="ic" x="1026" y="648" width="24" height="24"/>
+      <text class="t-h" x="1066" y="655">Measured quality</text>
+      <text class="t-sub" x="1066" y="675">CUAD eval set · 29 tests</text>
+
+      <rect class="card" x="1272" y="620" width="248" height="80" rx="10"/>
+      <circle class="badge" cx="1302" cy="660" r="18"/><use href="#i-branch" class="ic" x="1290" y="648" width="24" height="24"/>
+      <text class="t-h" x="1330" y="650">Controlled releases</text>
+      <text class="t-sub" x="1330" y="669">tagged images (GHCR)</text>
+      <text class="t-sub" x="1330" y="686">infrastructure as code</text>
+    </svg>
+  </div>
+
+  <div class="explain">
+    <p>AI DocSense works with any PDF or Word document. Three ready-made workspaces show it end to end: public contracts from the CUAD dataset, and synthetic invoices and tenders with problems deliberately planted. Any other document type, such as leases, CVs or reports, gets its own workspace. Every upload is parsed with stable page positions, scanned for prompt-injection text, and embedded locally at no cost.</p>
+    <p>Everything is stored in PostgreSQL with pgvector, where row-level security keeps each workspace's documents separate in the database itself. The same database holds the vector and full-text search indexes, the cost ledger and the audit trail.</p>
+    <p>At the heart of the platform is the document AI engine. Each workspace defines the fields and checks it needs, set up in the app or suggested by Claude from a sample document. The engine answers questions with a citation to the exact passage for every sentence, extracts fields with a source quote and confidence score, runs business-rule checks, and uses a LangGraph agent to turn a tender into a verified compliance checklist.</p>
+    <p>Every AI call goes through one model gateway that checks spending caps before the call and records the cost after it. Claude does the reasoning, and Azure OpenAI can be switched on per workspace.</p>
+    <p>The DocSense API checks the session, workspace and group access on every request. The Next.js web app streams answers as they are written, and a review queue lets people approve or correct uncertain values, with every decision logged.</p>
+    <p class="lead">The result: document AI you can verify — every answer cited, every value traced to its source, every AI call within budget.</p>
+  </div>
+
+</main>
+</body>
+</html>
