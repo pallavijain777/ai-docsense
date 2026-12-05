@@ -12,7 +12,7 @@ type Turn = {
   stage?: string;
   plan?: { question: string; document: string; sources: number }[];
   citations: Citation[];
-  meta?: { cost_usd: number; timings: Record<string, number>; model?: string; provider?: string };
+  meta?: { cost_usd: number; timings: Record<string, number>; model?: string; provider?: string; saved?: boolean; original_cost_usd?: number };
   error?: string;
 };
 
@@ -28,8 +28,8 @@ const SAMPLES: Record<string, string[]> = {
   invoices: [
     "Which invoices from Kestrel Logistics are due in September?",
     "What did we pay Quillon IT Solutions for managed IT support?",
-    "Which supplier charges in US dollars?",
-    "Is there an invoice that was re-sent?",
+    "What currency does Quillon IT Solutions invoice in?",
+    "Was Tidewell Cleaning Services invoice TID-2026003 sent twice?",
   ],
   tenders: [
     "Which tenders require ISO 27001 or Cyber Essentials certification?",
@@ -177,8 +177,13 @@ export default function AskPage() {
                 )}
                 {t.meta && t.status !== "streaming" && (
                   <div className="mt-2 text-[11px] text-muted">
-                    {t.meta.model ? `${t.meta.model} · ` : ""}
-                    {fmtUsd(t.meta.cost_usd)} · {((t.meta.timings?.total ?? 0) / 1000).toFixed(1)} s
+                    {t.meta.saved ? (
+                      <>Saved sample answer, no AI cost now · first run: {t.meta.model ? `${t.meta.model}, ` : ""}
+                        {fmtUsd(t.meta.original_cost_usd ?? 0)}, {((t.meta.timings?.total ?? 0) / 1000).toFixed(1)} s</>
+                    ) : (
+                      <>{t.meta.model ? `${t.meta.model} · ` : ""}
+                        {fmtUsd(t.meta.cost_usd)} · {((t.meta.timings?.total ?? 0) / 1000).toFixed(1)} s</>
+                    )}
                   </div>
                 )}
               </div>

@@ -88,6 +88,17 @@ async def _workspace_settings(workspace_id: UUID) -> dict:
     return row.settings or {}
 
 
+async def _featured(workspace_id: UUID, question: str) -> dict | None:
+    """A saved sample answer for exactly this question (case and spacing ignored), if there is one."""
+    async with workspace_session(workspace_id) as s:
+        row = (await s.execute(text(
+            "SELECT id, answer_text, status, citations, timings, provider, model, cost_usd FROM answers "
+            "WHERE is_featured AND status IN ('answered', 'not_found') "
+            "AND lower(regexp_replace(trim(question), '\\s+', ' ', 'g')) = lower(regexp_replace(trim(:q), '\\s+', ' ', 'g')) "
+            "ORDER BY created_at DESC LIMIT 1"), {"q": question})).first()
+    return dict(row._mapping) if row else None
+
+
 async def _save(workspace_id: UUID, user_id: UUID | None, question: str, answer: str, status: str,
                 citations: list, timings: dict, provider: str | None, model: str | None, cost: float) -> UUID:
     async with workspace_session(workspace_id) as s:
@@ -125,6 +136,18 @@ async def ask(
     threshold = DEFAULT_REFUSAL_THRESHOLD if threshold is None else float(threshold)
     provider = provider or ws_settings.get("provider")
     t_total = time.perf_counter()
+
+    if scope == "public":  # sample questions on the website are answered from the saved run: instant, no AI cost
+        saved = await _featured(workspace_id, question)
+        if saved is not None:
+            yield AskEvent("token", {"text": saved["answer_text"]})
+            if saved["citations"]:
+                yield AskEvent("citations", {"citations": saved["citations"]})
+            yield AskEvent("done", {"status": saved["status"], "answer_id": saved["id"], "answer": saved["answer_text"],
+                                    "citations": saved["citations"] or [], "timings": saved["timings"] or {},
+                                    "cost_usd": 0.0, "provider": saved["provider"], "model": saved["model"],
+                                    "saved": True, "original_cost_usd": float(saved["cost_usd"] or 0)})
+            return
 
     yield AskEvent("stage", {"stage": "searching"})
     plan_cost = 0.0
