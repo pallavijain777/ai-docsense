@@ -136,6 +136,7 @@ python -I ../../data/scripts/fetch_cuad.py --count 40   # downloads CUAD (101 MB
 python -m app.load_cuad         # parse, chunk, embed (local models, free)
 python ../../data/scripts/make_invoices.py && python -m app.load_invoices
 python ../../data/scripts/make_tenders.py && python -m app.load_tenders
+python -m app.seed              # again: marks the Legal-only contracts now that they are loaded
 uvicorn app.main:app --port 8000
 
 cd ../web && pnpm install && pnpm dev   # http://localhost:3000

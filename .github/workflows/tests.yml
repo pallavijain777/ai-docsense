@@ -55,6 +55,7 @@ jobs:
           python -m app.load_cuad
           python -m app.load_invoices
           python -m app.load_tenders
+          python -m app.seed # again: marks the Legal-only contracts now that they are loaded
 
       - name: Run the tests
         working-directory: apps/api
