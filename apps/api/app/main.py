@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
@@ -27,8 +27,16 @@ app.include_router(schema.router, prefix=API)
 app.include_router(admin.router, prefix=API)
 
 
+@app.get(f"{API}/live")
+async def live():
+    """For the hosting probe: the API is up. Doesn't touch the database, so Neon can sleep."""
+    return {"ok": True}
+
+
 @app.get(f"{API}/health")
-async def health():
+async def health(response: Response):
+    # The landing page on pallavijain.com calls this to wake the demo and see when it's ready. No data, no cookies.
+    response.headers["Access-Control-Allow-Origin"] = "*"
     try:
         async with platform_session() as s:
             await s.execute(text("SELECT 1"))

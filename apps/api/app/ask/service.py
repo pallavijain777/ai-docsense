@@ -88,14 +88,25 @@ async def _workspace_settings(workspace_id: UUID) -> dict:
     return row.settings or {}
 
 
+# Saved answers are shared between visitors, so they need the same document rules as a live search. Row-level
+# security hides documents the viewer's groups can't see; an answer citing any hidden document is not shown.
+CITES_ONLY_VISIBLE = (
+    "NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(a.citations, '[]')) c "
+    "WHERE NOT EXISTS (SELECT 1 FROM documents d WHERE d.id = CAST(c->>'document_id' AS uuid)))"
+)
+
+
 async def _featured(workspace_id: UUID, question: str) -> dict | None:
-    """A saved sample answer for exactly this question (case and spacing ignored), if there is one."""
+    """A saved sample answer for exactly this question (case and spacing ignored), if there is one this viewer
+    may see. With one per group, the answer that uses the most restricted documents wins (Legal sees Legal's)."""
     async with workspace_session(workspace_id) as s:
         row = (await s.execute(text(
-            "SELECT id, answer_text, status, citations, timings, provider, model, cost_usd FROM answers "
-            "WHERE is_featured AND status IN ('answered', 'not_found') "
+            "SELECT id, answer_text, status, citations, timings, provider, model, cost_usd FROM answers a "
+            f"WHERE is_featured AND status IN ('answered', 'not_found') AND {CITES_ONLY_VISIBLE} "
             "AND lower(regexp_replace(trim(question), '\\s+', ' ', 'g')) = lower(regexp_replace(trim(:q), '\\s+', ' ', 'g')) "
-            "ORDER BY created_at DESC LIMIT 1"), {"q": question})).first()
+            "ORDER BY (SELECT count(*) FROM jsonb_array_elements(coalesce(a.citations, '[]')) c "
+            "JOIN documents d ON d.id = CAST(c->>'document_id' AS uuid) WHERE cardinality(d.visibility) > 0) DESC, "
+            "created_at DESC LIMIT 1"), {"q": question})).first()
     return dict(row._mapping) if row else None
 
 

@@ -68,9 +68,9 @@
               "probes": [
                 {
                   "type": "Readiness",
-                  "httpGet": { "path": "/api/v1/health", "port": 3000 },
-                  "initialDelaySeconds": 3,
-                  "periodSeconds": 5,
+                  "httpGet": { "path": "/api/v1/live", "port": 3000 },
+                  "initialDelaySeconds": 1,
+                  "periodSeconds": 2,
                   "failureThreshold": 10
                 }
               ]

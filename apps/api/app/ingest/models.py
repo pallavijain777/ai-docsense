@@ -8,6 +8,9 @@ import numpy as np
 from app.config import REPO_ROOT, get_settings
 
 CACHE_DIR = str(REPO_ROOT / ".cache" / "fastembed")
+# One thread each: by default ONNX starts a thread per host core, and in a container limited to half a CPU
+# they fight over it (model loading and search measured 7-17x slower).
+THREADS = 1
 
 # Verify HTTPS against the operating system's certificate store (keeps verification on; fixes machines
 # where antivirus or a proxy adds a root certificate that Python's bundled list doesn't include).
@@ -23,18 +26,18 @@ except ImportError:  # pragma: no cover
 def _embedder():
     from fastembed import TextEmbedding
 
-    return TextEmbedding(model_name=get_settings().embedding_model, cache_dir=CACHE_DIR)
+    return TextEmbedding(model_name=get_settings().embedding_model, cache_dir=CACHE_DIR, threads=THREADS)
 
 
 @lru_cache
 def _reranker():
     from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-    return TextCrossEncoder(model_name=get_settings().reranker_model, cache_dir=CACHE_DIR)
+    return TextCrossEncoder(model_name=get_settings().reranker_model, cache_dir=CACHE_DIR, threads=THREADS)
 
 
 def embed_passages_sync(texts: list[str]) -> list[np.ndarray]:
-    return list(_embedder().passage_embed(texts, batch_size=32))
+    return list(_embedder().passage_embed(texts, batch_size=8))
 
 
 def embed_query_sync(text: str) -> np.ndarray:

@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sse_starlette.sse import EventSourceResponse
 
 from app.agents.checklist import run_checklist_agent
-from app.ask.service import ask
+from app.ask.service import CITES_ONLY_VISIBLE, ask
 from app.audit import audit
 from app.auth import User, WorkspaceAccess, current_user, editable_workspace, workspace_access
 from app.compare.service import compare, explain
@@ -139,8 +139,8 @@ async def my_answers(ws: WorkspaceAccess = Depends(workspace_access), user: User
 async def featured_answers(ws: WorkspaceAccess = Depends(workspace_access)):
     async with workspace_session(ws.id) as s:
         rows = await s.execute(text(
-            "SELECT id, question, answer_text, status, citations, timings, model, cost_usd FROM answers "
-            "WHERE is_featured ORDER BY created_at"))
+            "SELECT id, question, answer_text, status, citations, timings, model, cost_usd FROM answers a "
+            f"WHERE is_featured AND {CITES_ONLY_VISIBLE} ORDER BY created_at"))
         return {"answers": [dict(r._mapping) for r in rows]}
 
 

@@ -20,14 +20,16 @@ RUN --mount=type=secret,id=ca,required=false \
     if [ -f /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi; \
     mkdir app && touch app/__init__.py && pip install -e . && rm -rf app
 
+RUN useradd --system --uid 10001 docsense
+
 COPY apps/api/app ./app
 COPY apps/api/alembic.ini ./
 COPY apps/api/alembic ./alembic
 
 # Local search models, copied from the build machine's cache so the container never downloads at start-up.
-COPY .cache/fastembed /opt/docsense/.cache/fastembed
+# Owner set while copying: a later chown would store the models in the image twice.
+COPY --chown=docsense .cache/fastembed /opt/docsense/.cache/fastembed
 
-RUN useradd --system --uid 10001 docsense && chown -R docsense /opt/docsense
 USER docsense
 
 EXPOSE 8000
