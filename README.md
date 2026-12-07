@@ -2,7 +2,7 @@
 ### _Cited answers • Reviewed extraction • AI agents_
 
 <p>
-<a href="https://docsense.mangorock-bd7ae2a5.eastus2.azurecontainerapps.io"><img src="https://img.shields.io/badge/Live%20Demo-0078D4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live demo" /></a> <img src="https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=anthropic&logoColor=white" alt="Claude" /> <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" /> <img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" /> <img src="https://img.shields.io/badge/Postgres%20%2B%20pgvector-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="Postgres + pgvector" /> <img src="https://img.shields.io/badge/Azure%20Container%20Apps-0078D4?style=for-the-badge" alt="Azure" />
+<a href="https://pallavijain.com/docsense/"><img src="https://img.shields.io/badge/Live%20Demo-0078D4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Live demo" /></a> <img src="https://img.shields.io/badge/Claude-D97757?style=for-the-badge&logo=anthropic&logoColor=white" alt="Claude" /> <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" /> <img src="https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="Next.js" /> <img src="https://img.shields.io/badge/Postgres%20%2B%20pgvector-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="Postgres + pgvector" /> <img src="https://img.shields.io/badge/Azure%20Container%20Apps-0078D4?style=for-the-badge" alt="Azure" />
 </p>
 
 ![AI DocSense](docs/images/landing.png)
