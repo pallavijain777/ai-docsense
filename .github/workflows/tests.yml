@@ -1,0 +1,61 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEFAULT_PROVIDER: fake # no API key and no AI cost
+      SESSION_SECRET: ci-only-not-a-secret
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/api/pyproject.toml
+
+      - name: Cache the CUAD download and the local embedding models
+        uses: actions/cache@v4
+        with:
+          path: |
+            data/raw/cuad
+            .cache/fastembed
+          key: docsense-data-${{ hashFiles('data/scripts/fetch_cuad.py', 'apps/api/app/config.py') }}
+
+      - name: Start Postgres with pgvector
+        run: docker compose up -d --wait db
+
+      - name: Install
+        working-directory: apps/api
+        run: pip install -e ".[dev]"
+
+      - name: Get the sample contracts
+        run: test -f data/raw/cuad/selected/manifest.json || python -I data/scripts/fetch_cuad.py --count 40
+
+      - name: Create the schema and load the sample workspaces
+        working-directory: apps/api
+        run: |
+          alembic upgrade head
+          python -m app.seed
+          python -m app.load_cuad
+          python -m app.load_invoices
+          python -m app.load_tenders
+
+      - name: Run the tests
+        working-directory: apps/api
+        run: python -m pytest -q
