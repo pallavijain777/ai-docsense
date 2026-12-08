@@ -25,7 +25,7 @@ It is built the way production AI should be: **data separated per customer by th
 | 🤖 Feature | 💡 Description |
 |:--|:--|
 | **Ask with citations** | Answers stream as they are written. Every factual sentence cites `[S1]…[Sn]`, which opens the exact page with the passage highlighted. Citations are **verified by the server**, not trusted from the model. |
-| **Honest refusals** | A relevance check refuses before any AI call when nothing matches, and the model answers `NOT_FOUND` when the sources don't support an answer. |
+| **Honest refusals** | In the large sample workspace, a relevance check refuses before any AI call when nothing matches. Small workspaces are read in full. Either way the model answers `NOT_FOUND` when the sources don't support an answer. |
 | **Any document type** | Create a workspace for leases, CVs, purchase orders, reports or anything else. Define its fields and checks on the **Fields & checks** page, or upload a sample and **Claude suggests the fields** (about $0.0005). No code, no redeploy. |
 | **Configurable extraction** | Each workspace defines its own fields (money, dates, choices, text). Every value carries a verbatim quote that the server locates in the document; confidence combines model certainty with whether the quote really exists. |
 | **Business-rule checks** | Rules are configuration, not code, and editable in the app: totals add up, dates in order, required fields, duplicates across documents, amounts far above a supplier's usual. |
@@ -142,7 +142,7 @@ uvicorn app.main:app --port 8000
 cd ../web && pnpm install && pnpm dev   # http://localhost:3000
 ```
 
-**Tests:** `cd apps/api && pytest` — 38 tests covering data separation, the spending guard, citation checking, highlights and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access, accounts, and custom workspaces (field and check validation, AI suggestions, values kept or cleared correctly when fields change, owner-only editing), and saved sample answers (served with no AI call, and never citing documents the viewer may not see). All run against a fake model provider, so they cost nothing. GitHub Actions runs them on every push to `main` and every pull request.
+**Tests:** `cd apps/api && pytest` — 41 tests covering data separation, the spending guard, citation checking, highlights and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access, accounts, and custom workspaces (field and check validation, AI suggestions, values kept or cleared correctly when fields change, owner-only editing), and saved sample answers (served with no AI call, and never citing documents the viewer may not see). All run against a fake model provider, so they cost nothing. GitHub Actions runs them on every push to `main` and every pull request.
 
 **Evals:** `python -m app.evals build | retrieval | answers --label v1 | extraction --label v1`
 

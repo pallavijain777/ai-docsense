@@ -1,8 +1,12 @@
 """Ask: retrieve → decide whether the documents can answer → stream a cited answer → save it.
 
+A workspace small enough to read in one go skips the search: the model gets every document, so short or vague
+questions work and lists are complete.
+
 Refusal happens in two places:
-  1. Before any AI call: if the best reranked match is below the workspace threshold, answer
-     "not found" for free.
+  1. Before any AI call, in the shared sample workspaces: if the best reranked match is below the threshold, answer
+     "not found" for free. Not on people's own documents: everyday questions ("who is the supplier") score badly
+     against invoices and forms even when the answer is there.
   2. In the model: it is told to reply NOT_FOUND when the sources don't contain the answer.
 
 Citations: the model cites [S1]…[Sn]. The server keeps only markers that point at sources it actually
@@ -24,7 +28,7 @@ from app.db.session import platform_session, workspace_session
 from app.gateway import BudgetExceeded, CallContext, ProviderError, stream
 from app.ask.highlight import Span, cited_claims, locate
 from app.ask.planner import make_plan, retrieve_planned, should_plan
-from app.search.retrieve import Context, Mode, retrieve
+from app.search.retrieve import Context, Mode, RetrievalResult, read_all, retrieve
 from app.search.scope import scope_documents
 from app.security.injection import redact
 
@@ -71,7 +75,11 @@ def _coverage(contexts: list[Context], possible: int) -> str:
     opens with false totals ("three of the five agreements", "only one contract")."""
     n = len({c.document_id for c in contexts})
     if n >= possible:
-        return "Coverage: the excerpts include every document the question could be about."
+        note = "Coverage: the excerpts include every document the question could be about."
+        if not contexts[0].matches:  # the whole workspace is being read
+            note += (" If one file holds several invoices, cover the main one (the goods or services bought) first, "
+                     "then any small fee invoices.")
+        return note
     return f"""Coverage: the excerpts come from {n} documents. {possible - n} more could be relevant and were not read.
 So if the question asks which documents, how many, or about the documents in general, answer in this form:
 {LIST_OPENING}
@@ -104,6 +112,11 @@ def _place(c: Context, pages: list, claim: str, question: str) -> dict:
     on = [(p.page_no, Span(max(0, p.char_offset - c.char_start), min(size, p.char_offset + p.size - c.char_start)))
           for p in pages if p.char_offset < c.char_start + size and p.char_offset + p.size > c.char_start]
     hit = locate(c.text, [span for _, span in on], claim, question, c.document_title)
+    if hit is None and not c.matches:  # no search was run: show the start of the section
+        page, span = on[0]
+        end = min(span.end, span.start + 600)
+        return {"page": page, "page_end": page, "quote": c.text[span.start:end],
+                "char_start": c.char_start + span.start, "char_end": c.char_start + end}
     if hit is None:  # nothing in the section fits the sentence well: show what the search matched
         best = c.matches[0]
         return {"page": best.page_start, "page_end": best.page_end, "quote": best.text[:600],
@@ -206,14 +219,17 @@ async def ask(
     yield AskEvent("stage", {"stage": "searching"})
     plan_cost = 0.0
     async with workspace_session(workspace_id) as s:
-        scoped = await scope_documents(s, question)
+        everything = await read_all(s) if mode == "hybrid_rerank" else None  # the other modes exist to test search
+        scoped = None if everything else await scope_documents(s, question)
         planned = None
-        if use_planner and should_plan(question, scoped):
+        if not everything and use_planner and should_plan(question, scoped):
             yield AskEvent("stage", {"stage": "planning"})
             plan_ctx = CallContext(purpose="plan", workspace_id=workspace_id, user_id=user_id, scope=scope,  # type: ignore[arg-type]
                                    provider=provider)
             planned = await make_plan(s, question, plan_ctx)
-        if planned:
+        if everything:
+            result = RetrievalResult(contexts=everything, candidates=[], top_score=None, timings_ms={})
+        elif planned:
             subs, plan_cost = planned
             result = await retrieve_planned(s, subs, mode)
             yield AskEvent("plan", {"steps": result.plan})  # type: ignore[attr-defined]
@@ -234,7 +250,7 @@ async def ask(
                                  "retrieved": [{"document_id": str(c.document_id), "parent_id": str(c.parent_id),
                                                 "page": c.page_start, "score": round(c.score, 3)} for c in contexts]})
 
-    below = result.top_score is not None and result.top_score < threshold
+    below = not ws_settings.get("sandbox") and result.top_score is not None and result.top_score < threshold
     if not contexts or below:
         yield AskEvent("token", {"text": NOT_FOUND_MESSAGE})
         yield await finish("not_found", NOT_FOUND_MESSAGE, [])

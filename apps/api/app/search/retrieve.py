@@ -24,6 +24,8 @@ from app.search.scope import scope_documents
 
 Mode = Literal["vector", "hybrid", "hybrid_rerank"]
 RRF_K = 60
+READ_ALL_CHARS = 40_000  # up to this much text (at most ~25k tokens, a fraction of a cent) the model reads everything
+READ_ALL_SECTIONS = 60
 _WORD = re.compile(r"[A-Za-z0-9]{2,}")
 
 
@@ -170,6 +172,20 @@ async def retrieve(
     contexts = await _to_contexts(session, candidates[: top_k * 2], top_k)
     return RetrievalResult(contexts=contexts, candidates=candidates, top_score=top_score, timings_ms=timings,
                            scoped_to=document_ids)
+
+
+async def read_all(session: AsyncSession) -> list[Context] | None:
+    """Every section the viewer may see, oldest document first, or None if that is too much to read in one go."""
+    size = (await session.execute(text(
+        "SELECT count(*) AS n, coalesce(sum(length(c.text)), 0) AS chars FROM chunks c "
+        "JOIN documents d ON d.id = c.document_id WHERE c.kind = 'parent' AND d.status = 'ready'"))).one()
+    if not 0 < size.n <= READ_ALL_SECTIONS or size.chars > READ_ALL_CHARS:
+        return None
+    rows = await session.execute(text(
+        "SELECT c.id, c.document_id, d.title, c.text, c.page_start, c.page_end, c.char_start FROM chunks c "
+        "JOIN documents d ON d.id = c.document_id WHERE c.kind = 'parent' AND d.status = 'ready' "
+        "ORDER BY d.created_at, d.title, d.id, c.ordinal"))
+    return [Context(r.id, r.document_id, r.title, r.text, r.page_start, r.page_end, r.char_start, 0.0) for r in rows]
 
 
 async def _to_contexts(session: AsyncSession, ranked: list[Candidate], limit: int) -> list[Context]:

@@ -1,12 +1,13 @@
 """Extraction with the fake provider: real quotes are located; invented quotes go to review."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
 
 from app.db.session import dispose_engine, platform_session, workspace_session
-from app.extract.service import extract_document, find_quote
+from app.extract.service import extract_document, find_on_page, find_quote
 from app.gateway.providers import FakeProvider
 
 pytestmark = pytest.mark.db
@@ -16,6 +17,15 @@ def test_find_quote_tolerates_whitespace_and_case():
     doc = "This Agreement shall be governed by\nthe laws of the State of  New York."
     assert find_quote(doc, "governed by the laws of the state of New York") is not None
     assert find_quote(doc, "governed by the laws of California") is None
+
+
+def test_quote_is_found_on_the_page_the_model_named():
+    fee, goods = "Invoice Date : 25.11.2026\nFee 5.00", "Invoice Date : 25.11.2026\nPouch 130.00"
+    pages = [SimpleNamespace(page_no=1, char_offset=0, text=fee),
+             SimpleNamespace(page_no=2, char_offset=len(fee) + 2, text=goods)]
+    full = f"{fee}\n\n{goods}"
+    assert find_on_page(full, pages, "Invoice Date : 25.11.2026", 2)[0] == len(fee) + 2
+    assert find_on_page(full, pages, "Fee 5.00", 2) == find_quote(full, "Fee 5.00")  # wrong page: look everywhere
 
 
 @pytest.fixture

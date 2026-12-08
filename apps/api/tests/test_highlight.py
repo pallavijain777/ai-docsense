@@ -67,7 +67,7 @@ def test_same_source_cited_twice_has_two_places():
 
 
 def test_model_is_told_when_it_sees_only_some_documents():
-    seen = [SimpleNamespace(document_id=i) for i in (1, 1, 2)]
+    seen = [SimpleNamespace(document_id=i, matches=[1]) for i in (1, 1, 2)]
     partial = _coverage(seen, 39)
     assert "from 2 documents. 37 more" in partial and LIST_OPENING in partial and LIST_CAVEAT in partial
     assert LIST_OPENING not in _coverage(seen, 2)
