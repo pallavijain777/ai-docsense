@@ -41,3 +41,11 @@ async def test_unrelated_question_refused_without_ai_call(contracts_ws):
                              provider="fake", save=False)
     assert done["status"] == "not_found"
     assert done["cost_usd"] == 0
+
+
+async def test_list_answer_always_says_it_may_be_incomplete(contracts_ws):
+    FakeProvider.responder = lambda req: "Closest matches found:\n- The Deltathree Service Agreement [S1]."
+    done = await answer_once(contracts_ws, "Which agreements are governed by New York law?",
+                             provider="fake", scope="admin", save=False)
+    assert done["answer"].endswith("Other documents may match too.")
+    assert done["citations"][0]["places"]

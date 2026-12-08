@@ -39,15 +39,25 @@ const SAMPLES: Record<string, string[]> = {
   ],
 };
 
-/** Render answer text with [S1] markers as clickable citation chips. */
+/** **bold** in an answer, shown as bold. Redactions such as *** are left alone. */
+function Formatted({ text }: { text: string }) {
+  const parts = text.split(/\*\*([\w£$€][^*]*)\*\*/g);
+  return <>{parts.map((p, i) => (i % 2 ? <strong key={i}>{p}</strong> : p))}</>;
+}
+
+/** Render answer text with [S1] markers as clickable chips. Each opens the passage behind its own sentence. */
 function AnswerText({ text, citations, onCite }: { text: string; citations: Citation[]; onCite: (c: Citation) => void }) {
   const parts = text.split(/(\[S\d{1,2}\])/g);
+  const seen: Record<number, number> = {};
   return (
     <>
       {parts.map((p, i) => {
         const m = p.match(/^\[S(\d{1,2})\]$/);
-        if (!m) return <span key={i}>{p}</span>;
-        const c = citations.find((x) => x.n === Number(m[1]));
+        if (!m) return <Formatted key={i} text={p} />;
+        const n = Number(m[1]);
+        const nth = (seen[n] = (seen[n] ?? -1) + 1);
+        const source = citations.find((x) => x.n === n);
+        const c = source && { ...source, ...source.places?.[nth] };
         return c ? (
           <button
             key={i}
@@ -156,7 +166,7 @@ export default function AskPage() {
                       : t.stage === "planning" ? "Planning: splitting the question into searches…" : "Searching the documents…"}
                   </span>
                 )}
-                <span className={t.status === "streaming" && t.answer ? "caret" : ""}>
+                <span className={`whitespace-pre-wrap ${t.status === "streaming" && t.answer ? "caret" : ""}`}>
                   <AnswerText text={t.answer} citations={t.citations} onCite={openCitation} />
                 </span>
                 {t.status === "not_found" && (

@@ -1,5 +1,8 @@
 // Thin client for the DocSense API (proxied same-origin under /api).
 
+/** A passage in a document. */
+export type Place = { page: number; page_end: number; quote: string; char_start: number; char_end: number };
+
 export type Citation = {
   n: number;
   document_id: string;
@@ -9,6 +12,7 @@ export type Citation = {
   quote: string;
   char_start: number;
   char_end: number;
+  places?: Place[]; // one per [S#] in the answer, in order (answers saved before December 2026 have none)
   score: number;
 };
 

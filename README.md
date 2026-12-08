@@ -142,7 +142,7 @@ uvicorn app.main:app --port 8000
 cd ../web && pnpm install && pnpm dev   # http://localhost:3000
 ```
 
-**Tests:** `cd apps/api && pytest` — 31 tests covering data separation, the spending guard, citation checking and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access, accounts, and custom workspaces (field and check validation, AI suggestions, values kept or cleared correctly when fields change, owner-only editing), and saved sample answers (served with no AI call, and never citing documents the viewer may not see). All run against a fake model provider, so they cost nothing. GitHub Actions runs them on every push to `main` and every pull request.
+**Tests:** `cd apps/api && pytest` — 38 tests covering data separation, the spending guard, citation checking, highlights and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access, accounts, and custom workspaces (field and check validation, AI suggestions, values kept or cleared correctly when fields change, owner-only editing), and saved sample answers (served with no AI call, and never citing documents the viewer may not see). All run against a fake model provider, so they cost nothing. GitHub Actions runs them on every push to `main` and every pull request.
 
 **Evals:** `python -m app.evals build | retrieval | answers --label v1 | extraction --label v1`
 

@@ -32,7 +32,7 @@ export default function SourceViewer({ slug, source, onClose }: { slug: string; 
 
   useEffect(() => {
     markRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [page]);
+  }, [page, source.charStart]);
 
   let before = "", hit = "", after = "";
   if (page) {

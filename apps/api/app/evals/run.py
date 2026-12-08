@@ -102,8 +102,8 @@ JUDGE_SCHEMA = {
 
 
 async def _judge(workspace_id: UUID, it, done: dict, judge_tier: str) -> dict:
-    cites = "\n\n".join(f"[S{c['n']}] {c['document_title']} p.{c['page']}: {c['quote']}"
-                        for c in done.get("citations", []))
+    cites = "\n\n".join(f"[S{c['n']}] {c['document_title']} p.{p['page']}: {p['quote']}"
+                        for c in done.get("citations", []) for p in c.get("places") or [c])
     user = (f"Question: {it.question}\n\nReference answer: {it.expected_answer}\n\n"
             f"System answer: {done.get('answer', '')}\n\nCited source text:\n{cites or '(none)'}")
     res = await generate(CallContext(purpose="judge", workspace_id=workspace_id, scope="admin"), tier=judge_tier,  # type: ignore[arg-type]
