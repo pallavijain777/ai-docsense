@@ -22,7 +22,7 @@ const DEMOS = [
 ];
 
 const STATS = [
-  { value: "85.8%", label: "of 113 expert-labelled contract questions find the right clause in the top 5 results" },
+  { value: "95.6%", label: "of 113 expert-labelled contract questions find the right clause in the top 5 results" },
   { value: "6 of 6", label: "planted invoice problems flagged by the business-rule checks on correctly extracted data, with no false alarms on 18 clean invoices" },
   { value: "0", label: "false alarms from the prompt-injection detector across 63 real and synthetic documents" },
 ];
