@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import text
 
 from app.ask.service import NOT_FOUND_MESSAGE, answer_once
-from app.db.session import dispose_engine, platform_session
+from app.db.session import dispose_engine, platform_session, workspace_session
 from app.gateway.providers import FakeProvider
 from tests.test_api import _login, client  # noqa: F401  (shared fixture)
 
@@ -25,12 +25,12 @@ async def contracts_ws():
 
 
 async def test_answer_keeps_only_real_citations(contracts_ws):
-    FakeProvider.responder = lambda req: "It is governed by New York law [S1]. Also see [S9]."
+    FakeProvider.responder = lambda req: "It is governed by New York law [S1]. Also see [S99]."
     done = await answer_once(contracts_ws, "Which agreements are governed by New York law?",
                              provider="fake", save=False)
     assert done["status"] == "answered"
     assert [c["n"] for c in done["citations"]] == [1]
-    assert "[S9]" not in done["answer"]
+    assert "[S99]" not in done["answer"]
     assert done["citations"][0]["page"] >= 1 and done["citations"][0]["quote"]
 
 
@@ -54,6 +54,11 @@ async def test_list_answer_always_says_it_may_be_incomplete(contracts_ws):
                              provider="fake", scope="admin", save=False)
     assert done["answer"].endswith("Other documents may match too.")
     assert done["citations"][0]["places"]
+
+
+async def _slug(ws) -> str:  # noqa: ANN001
+    async with platform_session() as s:
+        return (await s.execute(text("SELECT slug FROM workspaces WHERE id = :w"), {"w": ws})).scalar_one()
 
 
 async def _own_workspace(client, text_: str):  # noqa: ANN001
@@ -84,3 +89,46 @@ async def test_own_documents_skip_the_relevance_check(client, monkeypatch):  # n
     FakeProvider.responder = lambda req: "The seller is Etrade Marketing [S1]."
     done = await answer_once(ws, "what did I buy", provider="fake", save=False)
     assert done["top_score"] < -1 and done["status"] == "answered"
+
+
+async def test_list_questions_see_every_documents_fields(client, monkeypatch):  # noqa: F811
+    """Fields extracted from every document are sources too; citing one opens the passage its value came from."""
+    import json
+
+    monkeypatch.setattr("app.search.retrieve.READ_ALL_CHARS", 10)  # searched, not read in full
+    ws = await _own_workspace(client, ORDER)
+    slug = await _slug(ws)
+    doc = (await client.get(f"/api/v1/w/{slug}/documents")).json()["documents"][0]["id"]
+    FakeProvider.responder = lambda req: json.dumps({"fields": [
+        {"key": "supplier_name", "found": True, "value": "ETRADE MARKETING", "quote": "ETRADE MARKETING", "page": 1,
+         "certainty": "high"},
+        {"key": "total_amount", "found": True, "value": "348.00", "quote": "348.00", "page": 1, "certainty": "high"}]})
+    assert (await client.post(f"/api/v1/w/{slug}/documents/{doc}/extract")).status_code == 200
+
+    seen = []
+    FakeProvider.responder = lambda req: seen.append(req.user) or "The order from ETRADE MARKETING came to ₹348.00 in total [S2]."
+    done = await answer_once(ws, "Which suppliers charged more than 300?", provider="fake", save=False)
+    prompt = seen[-1]  # the answer call (a planner call may come first)
+    assert 'kind="extracted fields"' in prompt and "Supplier: ETRADE MARKETING" in prompt
+    assert "Due date: not stated" in prompt
+    place = done["citations"][0]["places"][0]
+    assert place["quote"] == "348.00" and ORDER[place["char_start"]:place["char_end"]] == "348.00"
+
+
+async def test_feedback_one_rating_per_person(client):  # noqa: F811
+    ws = await _own_workspace(client, ORDER)
+    slug = await _slug(ws)
+    FakeProvider.responder = lambda req: "The seller is Etrade Marketing [S1]."
+    done = await answer_once(ws, "who is the seller", provider="fake", user_id=client.created_users[-1])
+    url = f"/api/v1/w/{slug}/answers/{done['answer_id']}/feedback"
+    assert (await client.post(url, json={"rating": "up"})).status_code == 200
+    r = await client.post(url, json={"rating": "down", "comment": "  Missed the fee invoice  "})
+    assert r.status_code == 200 and r.json()["rating"] == "down"
+    async with workspace_session(ws) as s:
+        rows = (await s.execute(text("SELECT rating, comment FROM answer_feedback"))).all()
+    assert [tuple(r) for r in rows] == [("down", "Missed the fee invoice")]
+    assert (await client.post(url, json={"rating": "meh"})).status_code == 422
+
+    client.cookies.clear()
+    await _login(client)  # someone else can't rate another person's private answer
+    assert (await client.post(url, json={"rating": "up"})).status_code in (403, 404)

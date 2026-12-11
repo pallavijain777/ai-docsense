@@ -52,7 +52,7 @@ def test_no_highlight_when_nothing_fits():
 def test_same_source_cited_twice_has_two_places():
     doc = uuid4()
     match = SimpleNamespace(page_start=1, page_end=1, text="top of the section", char_start=100, char_end=118)
-    ctx = SimpleNamespace(document_id=doc, document_title="Riverside", text=SECTION, char_start=100, score=1.0,
+    ctx = SimpleNamespace(document_id=doc, document_title="Riverside", text=SECTION, char_start=100, score=1.0, fields=None,
                           matches=[match])
     pages = {doc: [SimpleNamespace(page_no=1, char_offset=100, size=len(PAGE_1)),
                    SimpleNamespace(page_no=2, char_offset=100 + len(PAGE_1), size=len(PAGE_2))]}
@@ -71,3 +71,6 @@ def test_model_is_told_when_it_sees_only_some_documents():
     partial = _coverage(seen, 39)
     assert "from 2 documents. 37 more" in partial and LIST_OPENING in partial and LIST_CAVEAT in partial
     assert LIST_OPENING not in _coverage(seen, 2)
+    with_fields = _coverage(seen, 39, fields=[object()] * 39, labels=["Governing law", "Renewal term"])
+    assert "covering all 39 documents" in with_fields and "Governing law, Renewal term" in with_fields
+    assert "check every one of those sources" in with_fields and LIST_OPENING in with_fields  # form kept for other topics

@@ -135,6 +135,32 @@ async def my_answers(ws: WorkspaceAccess = Depends(workspace_access), user: User
         return {"answers": [dict(r._mapping) for r in rows]}
 
 
+class FeedbackIn(BaseModel):
+    rating: Literal["up", "down"]
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/answers/{answer_id}/feedback")
+async def answer_feedback(answer_id: UUID, body: FeedbackIn, ws: WorkspaceAccess = Depends(workspace_access),
+                          user: User = Depends(current_user)):
+    """Thumbs up or down on an answer the visitor asked, or on a shared sample answer. One rating per person."""
+    comment = (body.comment or "").strip() or None
+    async with workspace_session(ws.id) as s:
+        allowed = (await s.execute(text(
+            f"SELECT 1 FROM answers a WHERE a.id = :a AND (a.user_id = :u OR a.is_featured) AND {CITES_ONLY_VISIBLE}"),
+            {"a": answer_id, "u": user.id})).first()
+        if allowed is None:
+            raise HTTPException(404, "Answer not found")
+        await s.execute(text(
+            "INSERT INTO answer_feedback (workspace_id, answer_id, user_id, rating, comment) "
+            "VALUES (:ws, :a, :u, :r, :c) ON CONFLICT (answer_id, user_id) DO UPDATE "
+            "SET rating = EXCLUDED.rating, comment = EXCLUDED.comment, updated_at = now()"),
+            {"ws": ws.id, "a": answer_id, "u": user.id, "r": body.rating, "c": comment})
+    await audit("answer_feedback", actor_id=user.id, workspace_id=ws.id, entity_type="answer", entity_id=answer_id,
+                details={"rating": body.rating})
+    return {"ok": True, "rating": body.rating}
+
+
 @router.get("/answers/featured")
 async def featured_answers(ws: WorkspaceAccess = Depends(workspace_access)):
     async with workspace_session(ws.id) as s:

@@ -33,6 +33,9 @@ It is built the way production AI should be: **data separated per customer by th
 | **Compare** | The same fields side by side across 2–6 documents, with missing, differing and unusual values flagged. |
 | **Checklist agent** | A LangGraph agent maps a tender's sections, extracts each requirement, **verifies it word-for-word against the document**, and compiles a checklist and deadline timeline. Every step is shown in an agent trace. |
 | **Query planner** | Multi-part questions are split into focused searches only when the question needs it. |
+| **Contextual retrieval** | Every search chunk carries a context line (document title and section heading) that is embedded with it, searched by keyword search and seen by the reranker. Free: no AI call. |
+| **Complete list answers** | "Which contracts renew automatically?" can't be answered from five search results. List questions also get **every document's extracted fields**, so the model checks all of them; each citation opens the passage the value came from. |
+| **Answer feedback** | Thumbs up or down on every answer, with an optional comment. Counts appear on the admin page; answers rated down are listed for the operator to fix. |
 
 ---
 
@@ -58,9 +61,12 @@ Retrieval on 113 answerable CUAD questions across 14 clause types — does a top
 | Vector only | 65.5% | 0.45 |
 | Hybrid (vector + keyword, RRF) | 58.4% | 0.39 |
 | Hybrid + cross-encoder rerank | 73.5% | 0.56 |
-| **Hybrid + rerank + document scoping** | **85.8%** | **0.64** |
+| Hybrid + rerank + document scoping | 87.6% | 0.64 |
+| **+ context line on every chunk (title and section heading)** | **95.6%** | **0.82** |
 
-Hybrid alone was *worse* than vector-only: questions name a contract, and keyword search matched generic contract words across every contract. **Scoping the search to the named document** fixed it ([decision 3](docs/decisions.md)).
+Hybrid alone was *worse* than vector-only: questions name a contract, and keyword search matched generic contract words across every contract. **Scoping the search to the named document** fixed it ([decision 3](docs/decisions.md)). Adding a **context line** to each chunk took the right section from 99 to 108 of 113 questions; most of the gain comes from the reranker seeing the line ([decision 11](docs/decisions.md)). The scoping and context rows were measured on the same day; the earlier rows are from the first build.
+
+**List questions.** On 8 questions such as "Which agreements are governed by New York law?", scored against the CUAD expert labels for all 39 contracts, answers named **22 of 80** matching contracts before and **53 of 80** (average of 3 runs) after adding the extracted fields (precision 79% → 85%). The rest are mostly values the extraction got wrong or missed ([decision 12](docs/decisions.md)). Run it with `python -m app.evals.lists`.
 
 On the synthetic invoices, the business-rule checks catch **all 6 planted problems with zero false alarms** against exact ground truth. Answer and extraction quality with real models will be published here once measured — only measured numbers are published.
 
@@ -81,9 +87,9 @@ On the synthetic invoices, the business-rule checks catch **all 6 planted proble
 <sub>Diagram source: [docs/architecture/ai-docsense-architecture.html](docs/architecture/ai-docsense-architecture.html)</sub>
 
 **Ask flow**
-1. Scope the question to the document(s) it names
-2. Hybrid search: pgvector + Postgres full-text, fused with Reciprocal Rank Fusion
-3. Rerank with a local cross-encoder (ONNX, free)
+1. Small workspace? Read every document. Otherwise scope the question to the document(s) it names
+2. Hybrid search over chunks with context lines: pgvector + Postgres full-text, fused with Reciprocal Rank Fusion
+3. Rerank with a local cross-encoder (ONNX, free); list questions also get every document's extracted fields
 4. Redact any prompt-injection text from the sources
 5. Gateway checks the spending caps, then streams the answer from Claude
 6. Server verifies every `[S#]` citation and records cost and latency
@@ -142,7 +148,7 @@ uvicorn app.main:app --port 8000
 cd ../web && pnpm install && pnpm dev   # http://localhost:3000
 ```
 
-**Tests:** `cd apps/api && pytest` — 41 tests covering data separation, the spending guard, citation checking, highlights and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access, accounts, and custom workspaces (field and check validation, AI suggestions, values kept or cleared correctly when fields change, owner-only editing), and saved sample answers (served with no AI call, and never citing documents the viewer may not see). All run against a fake model provider, so they cost nothing. GitHub Actions runs them on every push to `main` and every pull request.
+**Tests:** `cd apps/api && pytest` — 43 tests covering data separation, the spending guard, citation checking, highlights and refusals, extraction scoring, the API flow, the invoice checks (exactly the 6 planted problems, zero false alarms), the agent, prompt-injection defence, group access, accounts, and custom workspaces (field and check validation, AI suggestions, values kept or cleared correctly when fields change, owner-only editing), and saved sample answers (served with no AI call, and never citing documents the viewer may not see). All run against a fake model provider, so they cost nothing. GitHub Actions runs them on every push to `main` and every pull request.
 
 **Evals:** `python -m app.evals build | retrieval | answers --label v1 | extraction --label v1`
 

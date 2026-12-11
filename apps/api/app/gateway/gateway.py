@@ -19,7 +19,7 @@ from app.config import get_settings
 from app.db.session import platform_session
 from app.gateway.providers import Effort, Provider, ProviderError, Request, Tier, Usage, get_provider
 
-Purpose = Literal["answer", "extract", "judge", "plan", "other"]
+Purpose = Literal["answer", "extract", "judge", "plan", "context", "other"]
 Scope = Literal["public", "admin"]
 
 

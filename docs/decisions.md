@@ -65,7 +65,7 @@ Questions name a contract ("…in the Pareteum hosting agreement"). Keyword sear
 - Blocked calls are logged too.
 - Eval runs use a separate `admin` scope, so they can't consume the public daily cap.
 - Azure calls are blocked until per-token prices are configured.
-- Sample questions serve saved answers, which cost nothing.
+- Questions with a saved sample answer are served from it, which costs nothing.
 
 **Rejected.** Relying on provider-side budgets alone: they alert after the fact, or aren't confirmed as hard stops.
 
@@ -147,3 +147,33 @@ loses everything.
 document get one fast planning call. It produces sub-questions, each searched (and scoped) separately, and the
 evidence is merged. Planner failure or budget limits fall back to normal search. Simple questions skip it, which
 keeps cost and response time down.
+
+## 11. Context lines on search chunks, without an AI call
+
+**Context.** A chunk such as "the term shall be three years" doesn't say which agreement or section it is from, so a
+question naming either could miss it.
+
+**Decision.** Every chunk gets one line, "document title · nearest section heading above it", taken from the document
+itself. It is embedded with the chunk, included in full-text search, and shown to the reranker. On the 113 answerable
+CUAD questions the right section reached the top five for 108 instead of 99 (MRR 0.64 → 0.82). Most of the gain comes
+from the reranker seeing the line: embedding it alone gave no gain.
+
+**Rejected.** AI-written context per chunk (Anthropic's "contextual retrieval"): one Haiku call per document,
+about $0.10 for the 39 contracts. It scored 107 of 113 (MRR 0.84), no better than the free line, and would add cost
+and waiting time to every upload.
+
+## 12. List questions use the extracted fields
+
+**Context.** "Which contracts renew automatically?" has no single passage to find. Search returns the five best
+sections, so the answer could only ever be partial, even after the answers were taught to say so.
+
+**Decision.** Questions that look like lists ("which", "how many", "list", "all"…) and don't name one document also
+get every document's extracted fields as compact sources, one per document. The model is told these cover every
+document, so it can check them all and count. A citation of a fields source opens the passage that value was quoted
+from. The free relevance check is skipped for these questions, because a list over many documents scores low against
+any single passage. On 8 list questions scored against CUAD expert labels, answers named 53 of 80 matching contracts
+(average of 3 runs) instead of 22 (precision 79% → 85%), for about $0.002 more per question.
+
+**Limits.** The answer is only as good as the extraction: most remaining misses are values extracted wrongly or not
+at all. Topics without a field (insurance, for example) still rely on search and say they may be incomplete.
+

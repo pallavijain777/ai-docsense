@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.db.session import workspace_session
 from app.ingest.chunk import chunk_document, estimate_tokens
+from app.ingest.context import context_line, search_text
 from app.ingest.models import embed_passages
 from app.ingest.parse import page_for_offset, parse_file
 from app.security.injection import scan
@@ -48,7 +49,10 @@ async def ingest_document(
     parsed, mime = parse_file(data, filename)
     parents = chunk_document(parsed, settings.parent_chunk_tokens, settings.child_chunk_tokens)
     children = [c for p in parents for c in p.children]
-    vectors = await embed_passages([c.text for c in children])
+    doc_title = title or filename.rsplit(".", 1)[0]
+    context_lines = [context_line(doc_title, parsed.full_text, c.start) for c in children]
+    vectors = await embed_passages([search_text(ctx, c.text) for ctx, c in zip(context_lines, children)])
+    contexts = iter(context_lines)
 
     async with workspace_session(workspace_id) as s:
         if existing:  # a previous failed or partial attempt: start clean
@@ -63,7 +67,7 @@ async def ingest_document(
                     RETURNING id
                     """
                 ),
-                {"ws": workspace_id, "title": title or filename.rsplit(".", 1)[0], "filename": filename,
+                {"ws": workspace_id, "title": doc_title, "filename": filename,
                  "mime": mime, "sha": sha, "pages": len(parsed.pages), "source": source,
                  "licence": licence, "by": uploaded_by},
             )
@@ -93,13 +97,13 @@ async def ingest_document(
                     text(
                         """
                         INSERT INTO chunks (workspace_id, document_id, kind, ordinal, page_start, page_end,
-                                            char_start, char_end, text, token_count)
-                        VALUES (:ws, :doc, 'parent', :ord, :ps, :pe, :cs, :ce, :text, :tok) RETURNING id
+                                            char_start, char_end, text, token_count, context)
+                        VALUES (:ws, :doc, 'parent', :ord, :ps, :pe, :cs, :ce, :text, :tok, :ctx) RETURNING id
                         """
                     ),
                     {"ws": workspace_id, "doc": doc_id, "ord": pi, "ps": parent.page_start,
                      "pe": parent.page_end, "cs": parent.start, "ce": parent.end, "text": parent.text,
-                     "tok": estimate_tokens(parent.text)},
+                     "tok": estimate_tokens(parent.text), "ctx": doc_title},
                 )
             ).scalar_one()
             rows = []
@@ -107,15 +111,16 @@ async def ingest_document(
                 rows.append(
                     {"ws": workspace_id, "doc": doc_id, "parent": parent_id, "ord": ci,
                      "ps": child.page_start, "pe": child.page_end, "cs": child.start, "ce": child.end,
-                     "text": child.text, "tok": estimate_tokens(child.text), "emb": next(vec_iter)}
+                     "text": child.text, "tok": estimate_tokens(child.text), "emb": next(vec_iter),
+                     "ctx": next(contexts)}
                 )
             if rows:
                 await s.execute(
                     text(
                         """
                         INSERT INTO chunks (workspace_id, document_id, parent_id, kind, ordinal, page_start,
-                                            page_end, char_start, char_end, text, token_count, embedding)
-                        VALUES (:ws, :doc, :parent, 'child', :ord, :ps, :pe, :cs, :ce, :text, :tok, :emb)
+                                            page_end, char_start, char_end, text, token_count, embedding, context)
+                        VALUES (:ws, :doc, :parent, 'child', :ord, :ps, :pe, :cs, :ce, :text, :tok, :emb, :ctx)
                         """
                     ),
                     rows,

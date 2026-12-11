@@ -11,6 +11,7 @@ type Costs = {
 };
 type Budget = { today_public_usd: number; daily_cap_usd: number; month_usd: number; monthly_cap_usd: number; session_daily_cap_usd: number };
 type Call = { created_at: string; purpose: string; model: string; input_tokens: number; output_tokens: number; cost_usd: string; latency_ms: number; status: string; scope: string };
+type Feedback = { workspace: string; name: string; up: number; down: number };
 type Run = { id: string; label: string; metrics: Record<string, number>; cost_usd: string; created_at: string };
 
 function Bar({ used, cap, label }: { used: number; cap: number; label: string }) {
@@ -43,6 +44,7 @@ export default function AdminPage() {
   const [budget, setBudget] = useState<Budget | null>(null);
   const [calls, setCalls] = useState<Call[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
+  const [feedback, setFeedback] = useState<Feedback[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,6 +55,7 @@ export default function AdminPage() {
           api.get<Budget>("/admin/budget").then(setBudget),
           api.get<{ calls: Call[] }>("/admin/ai-calls").then((r) => setCalls(r.calls)),
           api.get<{ runs: Run[] }>("/w/contracts/evals/runs").then((r) => setRuns(r.runs)),
+          api.get<{ workspaces: Feedback[] }>("/admin/feedback").then((r) => setFeedback(r.workspaces)),
         ]),
       )
       .catch((e) => setError(e.message));
@@ -105,6 +108,23 @@ export default function AdminPage() {
           </div>
         )}
       </section>
+
+      {feedback.length > 0 && (
+        <section>
+          <h2 className="mb-1 font-semibold text-ink">Answer feedback (last 90 days)</h2>
+          <p className="mb-3 text-sm text-muted">Visitors rate answers with a thumbs up or down. Answers rated down are reviewed to find what to fix. Only the counts are shown here.</p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {feedback.map((f) => (
+              <div key={f.workspace} className="rounded-2xl border border-line bg-surface p-4 text-sm">
+                <div className="font-medium text-ink">{f.name}</div>
+                <div className="mt-1 text-muted">
+                  {f.up + f.down === 0 ? "No ratings yet" : <>{f.up} helpful · {f.down} not helpful</>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section>
         <h2 className="mb-3 font-semibold text-ink">Spend by model (last 30 days)</h2>

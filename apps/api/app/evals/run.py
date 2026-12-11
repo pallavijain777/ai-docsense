@@ -102,8 +102,18 @@ JUDGE_SCHEMA = {
 
 
 async def _judge(workspace_id: UUID, it, done: dict, judge_tier: str) -> dict:
-    cites = "\n\n".join(f"[S{c['n']}] {c['document_title']} p.{p['page']}: {p['quote']}"
-                        for c in done.get("citations", []) for p in c.get("places") or [c])
+    # The full sections the answer cites, not only the highlighted passages: section numbers, dates and other details
+    # from the same section are supported too.
+    sections = [r.get("parent_id") for r in done.get("retrieved", [])]
+    async with workspace_session(workspace_id) as s:
+        full = {str(r.id): r.text for r in await s.execute(
+            text("SELECT id, text FROM chunks WHERE CAST(id AS text) = ANY(:ids)"), {"ids": [x for x in sections if x]})}
+    parts = []
+    for c in done.get("citations", []):
+        section = full.get(str(sections[c["n"] - 1])) if c["n"] <= len(sections) else None
+        body = section or "\n".join(p["quote"] for p in c.get("places") or [c])
+        parts.append(f"[S{c['n']}] {c['document_title']} p.{c['page']}: {body}")
+    cites = "\n\n".join(parts)
     user = (f"Question: {it.question}\n\nReference answer: {it.expected_answer}\n\n"
             f"System answer: {done.get('answer', '')}\n\nCited source text:\n{cites or '(none)'}")
     res = await generate(CallContext(purpose="judge", workspace_id=workspace_id, scope="admin"), tier=judge_tier,  # type: ignore[arg-type]

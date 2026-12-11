@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.ingest.context import search_text
 from app.ingest.models import embed_query, rerank
 from app.search.scope import scope_documents
 
@@ -26,6 +27,7 @@ Mode = Literal["vector", "hybrid", "hybrid_rerank"]
 RRF_K = 60
 READ_ALL_CHARS = 40_000  # up to this much text (at most ~25k tokens, a fraction of a cent) the model reads everything
 READ_ALL_SECTIONS = 60
+RERANK_CONTEXT = True  # the reranker also sees each chunk's context line
 _WORD = re.compile(r"[A-Za-z0-9]{2,}")
 
 
@@ -39,6 +41,7 @@ class Candidate:
     page_end: int
     char_start: int
     char_end: int
+    context: str | None = None
     vector_rank: int | None = None
     fts_rank: int | None = None
     fused: float = 0.0
@@ -58,6 +61,7 @@ class Context:
     char_start: int
     score: float
     matches: list[Candidate] = field(default_factory=list)
+    fields: list | None = None  # set when this source is a document's extracted fields, not a passage (ask/fields.py)
 
 
 @dataclass
@@ -79,7 +83,7 @@ async def _vector(session: AsyncSession, qvec, k: int, docs: list[UUID] | None) 
     rows = await session.execute(
         text(
             """
-            SELECT id, parent_id, document_id, text, page_start, page_end, char_start, char_end
+            SELECT id, parent_id, document_id, text, page_start, page_end, char_start, char_end, context
             FROM chunks
             WHERE kind = 'child' AND (CAST(:docs AS uuid[]) IS NULL OR document_id = ANY(CAST(:docs AS uuid[])))
             ORDER BY embedding <=> :q
@@ -89,7 +93,7 @@ async def _vector(session: AsyncSession, qvec, k: int, docs: list[UUID] | None) 
         {"q": qvec, "k": k, "docs": docs},
     )
     return [Candidate(r.id, r.parent_id, r.document_id, r.text, r.page_start, r.page_end, r.char_start,
-                      r.char_end, vector_rank=i) for i, r in enumerate(rows, start=1)]
+                      r.char_end, r.context, vector_rank=i) for i, r in enumerate(rows, start=1)]
 
 
 async def _fulltext(session: AsyncSession, question: str, k: int, docs: list[UUID] | None) -> list[Candidate]:
@@ -99,7 +103,7 @@ async def _fulltext(session: AsyncSession, question: str, k: int, docs: list[UUI
     rows = await session.execute(
         text(
             """
-            SELECT id, parent_id, document_id, text, page_start, page_end, char_start, char_end
+            SELECT id, parent_id, document_id, text, page_start, page_end, char_start, char_end, context
             FROM chunks, to_tsquery('english', :q) query
             WHERE kind = 'child' AND tsv @@ query AND (CAST(:docs AS uuid[]) IS NULL OR document_id = ANY(CAST(:docs AS uuid[])))
             ORDER BY ts_rank_cd(tsv, query) DESC
@@ -109,7 +113,7 @@ async def _fulltext(session: AsyncSession, question: str, k: int, docs: list[UUI
         {"q": q, "k": k, "docs": docs},
     )
     return [Candidate(r.id, r.parent_id, r.document_id, r.text, r.page_start, r.page_end, r.char_start,
-                      r.char_end, fts_rank=i) for i, r in enumerate(rows, start=1)]
+                      r.char_end, r.context, fts_rank=i) for i, r in enumerate(rows, start=1)]
 
 
 def _fuse(vector: list[Candidate], fts: list[Candidate]) -> list[Candidate]:
@@ -162,7 +166,8 @@ async def retrieve(
     top_score: float | None = None
     if mode == "hybrid_rerank" and candidates:
         t = time.perf_counter()
-        scores = await rerank(question, [c.text for c in candidates])
+        scores = await rerank(question, [search_text(c.context, c.text) if RERANK_CONTEXT else c.text
+                                         for c in candidates])
         for c, s in zip(candidates, scores):
             c.rerank_score = s
         candidates.sort(key=lambda c: c.rerank_score or 0.0, reverse=True)

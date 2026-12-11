@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from app.auth import User, current_user
 from app.config import get_settings
-from app.db.session import platform_session
+from app.db.session import platform_session, workspace_session
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -62,6 +62,21 @@ async def budget(_: User = Depends(current_user)):
     return {"today_public_usd": float(row.today_public), "daily_cap_usd": s.cap_global_daily_usd,
             "month_usd": float(row.month_all), "monthly_cap_usd": s.cap_global_monthly_usd,
             "session_daily_cap_usd": s.cap_session_daily_usd}
+
+
+@router.get("/feedback")
+async def feedback_summary(_: User = Depends(current_user)):
+    """Thumbs up/down counts on the public sample workspaces. Counts only: questions and comments stay private."""
+    async with platform_session() as db:
+        demos = list(await db.execute(text("SELECT id, slug, name FROM workspaces WHERE is_public_demo ORDER BY name")))
+    out = []
+    for w in demos:
+        async with workspace_session(w.id) as s:
+            r = (await s.execute(text(
+                "SELECT count(*) FILTER (WHERE rating = 'up') AS up, count(*) FILTER (WHERE rating = 'down') AS down "
+                "FROM answer_feedback WHERE created_at > now() - interval '90 days'"))).one()
+        out.append({"workspace": w.slug, "name": w.name, "up": r.up, "down": r.down})
+    return {"workspaces": out}
 
 
 @router.get("/audit")

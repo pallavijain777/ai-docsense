@@ -25,7 +25,7 @@ async def copy_samples(template_id: UUID, sandbox_id: UUID) -> int:
             {"ids": doc_ids}))
         chunks = list(await s.execute(text(
             "SELECT id, document_id, parent_id, kind, ordinal, page_start, page_end, char_start, char_end, text, "
-            "token_count, embedding FROM chunks WHERE document_id = ANY(:ids) ORDER BY kind DESC"),  # parents first
+            "token_count, embedding, context FROM chunks WHERE document_id = ANY(:ids) ORDER BY kind DESC"),  # parents first
             {"ids": doc_ids}))
         src_fields = {r.id: r.key for r in await s.execute(text("SELECT id, key FROM field_definitions"))}
         values = list(await s.execute(text(
@@ -63,12 +63,12 @@ async def copy_samples(template_id: UUID, sandbox_id: UUID) -> int:
             rows = [{"id": chunk_map[c.id], "ws": sandbox_id, "doc": doc_map[c.document_id],
                      "parent": chunk_map.get(c.parent_id) if c.parent_id else None, "kind": c.kind, "ord": c.ordinal,
                      "ps": c.page_start, "pe": c.page_end, "cs": c.char_start, "ce": c.char_end, "text": c.text,
-                     "tok": c.token_count, "emb": c.embedding} for c in chunks if c.kind == kind]
+                     "tok": c.token_count, "emb": c.embedding, "ctx": c.context} for c in chunks if c.kind == kind]
             if rows:
                 await s.execute(text(
                     "INSERT INTO chunks (id, workspace_id, document_id, parent_id, kind, ordinal, page_start, page_end, "
-                    "char_start, char_end, text, token_count, embedding) VALUES (:id, :ws, :doc, :parent, :kind, :ord, "
-                    ":ps, :pe, :cs, :ce, :text, :tok, :emb)"), rows)
+                    "char_start, char_end, text, token_count, embedding, context) VALUES (:id, :ws, :doc, :parent, :kind, "
+                    ":ord, :ps, :pe, :cs, :ce, :text, :tok, :emb, :ctx)"), rows)
         if values:
             run_ids = {}
             for d in {v.document_id for v in values}:

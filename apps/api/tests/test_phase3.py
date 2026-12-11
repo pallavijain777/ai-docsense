@@ -145,7 +145,8 @@ async def test_legal_only_contracts_hidden_from_sales(client):
                              json={"question": "What does the Cerence intellectual property agreement assign?"}) as r:
         body = "".join([c async for c in r.aiter_text()])
     assert restricted["id"] not in body
-    assert all("Cerence" not in u for u in seen)
+    assert all(t not in u for t in legal_titles for u in seen)  # the question may reach the model; the documents never
+    assert all(u.count("Cerence") <= 1 for u in seen)  # once: in the question itself
 
 
 # ---------------------------------------------------------------- planner
