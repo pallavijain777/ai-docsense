@@ -12,7 +12,9 @@
     "apiImage": { "type": "string" },
     "databaseUrl": { "type": "securestring" },
     "sessionSecret": { "type": "securestring" },
-    "anthropicApiKey": { "type": "securestring", "defaultValue": "" }
+    "anthropicApiKey": { "type": "securestring", "defaultValue": "" },
+    "customDomain": { "type": "string", "defaultValue": "docsense.pallavijain.com", "metadata": { "description": "Custom hostname (CNAME + asuid TXT in DNS). Empty for none." } },
+    "certificateName": { "type": "string", "defaultValue": "docsense-pallavijain-com", "metadata": { "description": "Managed certificate in the environment for customDomain." } }
   },
   "variables": {
     "hasKey": "[not(empty(parameters('anthropicApiKey')))]",
@@ -55,7 +57,7 @@
             "external": true,
             "targetPort": 3000,
             "transport": "auto",
-            "allowInsecure": false
+            "allowInsecure": false, "customDomains": "[if(empty(parameters('customDomain')), createArray(), createArray(createObject('name', parameters('customDomain'), 'bindingType', 'SniEnabled', 'certificateId', resourceId('Microsoft.App/managedEnvironments/managedCertificates', parameters('envName'), parameters('certificateName')))))]"
           },
           "secrets": "[if(variables('hasKey'), concat(variables('baseSecrets'), variables('keySecret')), variables('baseSecrets'))]"
         },
